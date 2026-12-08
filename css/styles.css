@@ -120,6 +120,12 @@ body[data-auth=out] .mode, body[data-auth=out] .trk, body[data-auth=out] .sync, 
 .t-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px 16px; text-align: right; }
 .t-meta p { margin: 0; font-size: 13px; color: var(--ink-2); max-width: 520px; }
 .t-meta b { color: var(--ink); font-weight: 600; }
+.t-meta p.t-when { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.t-upd { font-size: 14px; color: var(--ink); }
+.t-upd b { font-weight: 700; }
+.t-ago { color: var(--ink-2); }
+.t-upd.late .t-ago { color: var(--ink); font-weight: 600; }
+.t-file { font-size: 12px; color: var(--ink-2); }
 .vtabs { display: flex; gap: 2px; margin-top: 18px; overflow-x: auto; scrollbar-width: thin; }
 .vtabs button { flex: none; border: 1px solid transparent; border-bottom: 0; background: none; padding: 10px 16px; font-weight: 600; color: var(--ink-2); border-radius: 4px 4px 0 0; }
 .vtabs button:hover { color: var(--ink); }
@@ -549,6 +555,7 @@ th.num .th-in { justify-content: flex-end; }
   .vb-kpis { grid-template-columns: minmax(0, 1fr); }
   .kpi-main { min-height: 0; }
   .t-meta { justify-content: flex-start; text-align: left; }
+  .t-meta p.t-when { align-items: flex-start; }
 }
 @media (max-width: 600px) {
   .page { padding-top: 18px; }

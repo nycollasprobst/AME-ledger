@@ -256,6 +256,17 @@
     if (isNaN(d)) return '';
     return d.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' at ' + d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
   }
+  function fmtLong(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' }) + ', ' + d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  }
+  function ago(iso) {
+    const d = new Date(iso); if (isNaN(d)) return '';
+    const a = new Date(d.getFullYear(), d.getMonth(), d.getDate()), n = today();
+    const days = Math.round((n - a) / 864e5);
+    return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago';
+  }
   function nInt(n) { return E.format(n, 'int', 'number', locale()); }
 
   // ================= salvar configuração =================
@@ -362,7 +373,9 @@
       S.loadErr[tid] = e.message;
     }
     S.loading[tid] = false;
-    if (tid === S.tid) render();
+    if (tid === S.tid) render(); else renderTabs();
+    const tr2 = T(tid);
+    if (tr2 && S.devOk && window.Hist && S.data[tid]) window.Hist.ensureCurrent(tr2);
   }
 
   let loginInfo = null, resendAt = 0, resendTimer = null;
@@ -492,17 +505,23 @@
     paintSync();
   }
 
-  function render() {
-    if (!S.ready) return;
-    const t = T();
-    $('#trk').innerHTML = trackers().map(x => `
+  function renderTabs() {
+    const el = $('#trk'); if (!el) return;
+    el.innerHTML = trackers().map(x => `
       <button class="trk-b ${x.id === S.tid ? 'on' : ''} ${x.id === 'ebs' ? 'hold' : ''}" data-act="tracker" data-id="${esc(x.id)}" aria-current="${x.id === S.tid}">
         <span class="trk-n">${esc(x.name)}</span><span class="trk-c">${updatePending(x) ? '<span class="trk-due">Update pending</span>' : esc(x.cadence || '')}</span>
       </button>`).join('');
+  }
+
+  function render() {
+    if (!S.ready) return;
+    const t = T();
+    renderTabs();
     $$('.mode button').forEach(b => b.classList.toggle('on', b.dataset.m === S.mode));
     document.body.dataset.mode = S.mode;
     document.body.dataset.auth = 'in';
     ensureData(t.id);
+    trackers().forEach(x => { if (x.id !== t.id) ensureData(x.id); });
     if (S.mode === 'dev' && S.devOk) window.Editor.render(t);
     else renderViewer(t);
   }
@@ -518,9 +537,8 @@
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   /** null quando está em dia; senão, a data em que a atualização era esperada. */
   function updatePending(t) {
-    if (S.snap[t.id]) return null;
     if (t.updateDay === '' || t.updateDay === null || t.updateDay === undefined) return null;
-    const d = S.data[t.id];
+    const d = S.live[t.id] || S.data[t.id];
     if (!d || !d.meta || !d.meta.uploadedAt) return null;
     const now = today();
     const due = new Date(now); due.setDate(now.getDate() - ((now.getDay() - Number(t.updateDay) + 7) % 7));
@@ -531,7 +549,7 @@
   function updateBanner(t) {
     const due = updatePending(t);
     if (!due) return '';
-    const d = S.data[t.id], isToday = due.getTime() === today().getTime();
+    const d = S.live[t.id] || S.data[t.id], isToday = due.getTime() === today().getTime();
     const fmtD = x => x.toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' });
     const up = new Date(d.meta.uploadedAt);
     return `
@@ -568,7 +586,10 @@
     let meta = '';
     if (S.loading[t.id] && !d) meta = 'Loading data…';
     else if (S.loadErr[t.id]) meta = 'Could not load data: ' + S.loadErr[t.id];
-    else if (d && d.meta) meta = `File <b>${esc(d.meta.fileName)}</b>, uploaded ${esc(fmtDateTime(d.meta.uploadedAt))}, ${nInt(d.meta.rowCount)} rows`;
+    else if (d && d.meta) {
+      const cur = S.live[t.id] || d;
+      meta = `<span class="t-upd${updatePending(t) ? ' late' : ''}">Last updated <b>${esc(fmtLong(cur.meta.uploadedAt))}</b> <span class="t-ago">${esc(ago(cur.meta.uploadedAt))}</span></span><span class="t-file">File ${esc(cur.meta.fileName)}, ${nInt(cur.meta.rowCount)} rows</span>`;
+    }
     else meta = 'No file uploaded yet';
     return `
       <section class="t-head">
@@ -578,7 +599,7 @@
         </div>
         <div class="t-meta">
           ${S.mode !== 'dev' && window.Hist ? `<div class="t-nav" role="group" aria-label="Show"><button data-act="page" data-p="latest" class="${S.page[t.id] !== 'history' && !S.snap[t.id] ? 'on' : ''}">Latest</button><button data-act="page" data-p="history" class="${S.page[t.id] === 'history' || S.snap[t.id] ? 'on' : ''}">History</button></div>` : ''}
-          <p>${meta}</p>
+          <p class="t-when">${meta}</p>
           ${isDev() ? `<button class="btn primary" data-act="upload">Enviar arquivo do ${esc(t.name)}</button>` + (t.suppFiles || []).map(f => `<button class="btn ghost" data-act="supp" data-id="${esc(f.id)}">Enviar ${esc(f.name)}</button>`).join('') : ''}
         </div>
       </section>
@@ -1308,6 +1329,11 @@
       if ($('#up-hist') && $('#up-hist').checked) {
         const dv = $('#up-hist-date').value;
         if (!dv) { $('#up-hist-date').focus(); return toast('Escolha a data do report.', true); }
+        const curD = (S.live[t.id] || S.data[t.id] || {}).meta;
+        if (curD && curD.uploadedAt) {
+          const cu = new Date(curD.uploadedAt), cuDay = `${cu.getFullYear()}-${String(cu.getMonth() + 1).padStart(2, '0')}-${String(cu.getDate()).padStart(2, '0')}`;
+          if (dv >= cuDay) { $('#up-hist-date').focus(); return toast('Essa data não é anterior ao arquivo atual. Para atualizar o tracker, desmarque a opção e envie normalmente.', true); }
+        }
         const b2 = $('#up-go'); b2.disabled = true; b2.textContent = 'Guardando…';
         try { await window.Hist.backfill(t, pick, file.name, dv); closeModal(); }
         catch (e) { b2.disabled = false; b2.textContent = 'Tentar de novo'; toast('Não consegui guardar no histórico: ' + e.message, true); }
@@ -1328,11 +1354,12 @@
       pick.forEach(s => { t.schema[s.source] = { columns: s.columns, types: s.types }; });
       if (!t.defaultSource || !pick.find(s => s.source === t.defaultSource)) t.defaultSource = t.defaultSource || pick[0].source;
       dirty({ now: true });
+      let kept = false;
+      if (window.Hist) { btn.textContent = 'Guardando no histórico…'; kept = await window.Hist.afterUpload(t, old, S.data[t.id]); }
       closeModal();
-      toast(`${t.name} atualizado com ${nInt(meta.rowCount)} linhas.`);
+      toast(`${t.name} atualizado com ${nInt(meta.rowCount)} linhas${kept ? ' e guardado no histórico' : ''}.`);
       applyPendingSupp(t);
       render();
-      if (window.Hist) window.Hist.afterUpload(t, old, S.data[t.id]);
     };
   }
 
@@ -1450,7 +1477,7 @@
     $('#dk-form').onsubmit = async e => {
       e.preventDefault();
       const k = $('#dk').value.trim();
-      try { await A.checkKey(k); A.setDevKey(k); S.devOk = true; closeModal(); setMode('dev'); }
+      try { await A.checkKey(k); A.setDevKey(k); S.devOk = true; closeModal(); setMode('dev'); if (window.Hist) trackers().forEach(x => { if (S.data[x.id]) window.Hist.ensureCurrent(x); }); }
       catch (x) { const el = $('#dk-err'); el.hidden = false; el.textContent = x.message === 'dev_key' ? 'Senha incorreta.' : 'Erro: ' + x.message; }
     };
   }

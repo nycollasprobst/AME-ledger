@@ -87,10 +87,17 @@
   async function afterUpload(t, oldData, newData) {
     try {
       const h = await loadList(t, true);
-      if (h.err) { if (h.err === 'update') A.toast('Arquivo enviado. Para guardar no histórico, atualize o Apps Script com o Code.gs novo.', true); return; }
-      const prev = latestEntry(h);
-      if (prev && !prev.hasNotes && oldData && oldData.notes && Object.keys(oldData.notes).length) {
-        await API.archiveNotes(t.id, prev.id, await pack(oldData.notes));
+      if (h.err) { if (h.err === 'update') A.toast('Arquivo enviado. Para guardar no histórico, atualize o Apps Script com o Code.gs novo.', true); return false; }
+      // O arquivo que estava valendo até agora: garante que ele está no histórico, com os comentários da semana.
+      const om = oldData && oldData.meta, hasNotes = oldData && oldData.notes && Object.keys(oldData.notes).length;
+      if (om && (oldData.sources || []).length) {
+        let oldIn = h.entries.find(e => e.uploadedAt === om.uploadedAt);
+        if (!oldIn) {
+          oldIn = { id: t.id + '-' + Date.parse(om.uploadedAt).toString(36) };
+          await API.archiveSave({ tracker: t.id, id: oldIn.id, uploadedAt: om.uploadedAt, fileName: om.fileName, rowCount: om.rowCount,
+            summary: summaryFor(t, oldData), data: await pack({ sources: oldData.sources, meta: om }) });
+        }
+        if (!oldIn.hasNotes && hasNotes) await API.archiveNotes(t.id, oldIn.id, await pack(oldData.notes));
       }
       const meta = newData.meta;
       const entry = {
@@ -101,9 +108,26 @@
       };
       await API.archiveSave(entry);
       await loadList(t, true);
+      return true;
     } catch (e) {
       A.toast('O arquivo foi enviado, mas não consegui guardar no histórico: ' + e.message, true);
+      return false;
     }
+  }
+
+  /** Se o arquivo que está valendo ainda não está no histórico (enviado antes do histórico existir), guarda sozinho. */
+  async function ensureCurrent(t) {
+    const h = S.hist[t.id] = S.hist[t.id] || {};
+    if (h.checked || S.snap[t.id]) return;
+    h.checked = true;
+    const d = S.data[t.id];
+    if (!d || !d.meta || !d.meta.uploadedAt || !(d.sources || []).length) return;
+    try {
+      await loadList(t);
+      if (h.err) return;
+      if (h.entries.some(e => e.uploadedAt === d.meta.uploadedAt)) return;
+      await addCurrent(t, true);
+    } catch (e) { /* tenta de novo na próxima vez */ h.checked = false; }
   }
 
   async function backfill(t, sheets, fileName, day) {
@@ -124,7 +148,7 @@
     A.render();
   }
 
-  async function addCurrent(t) {
+  async function addCurrent(t, quiet) {
     const d = S.live[t.id] || S.data[t.id];
     if (!d || !d.meta) return A.toast('Ainda não há arquivo enviado neste tracker.', true);
     const entry = {
@@ -134,8 +158,8 @@
     };
     await API.archiveSave(entry);
     await loadList(t, true);
-    A.toast('O arquivo atual foi guardado no histórico.');
-    A.render();
+    if (!quiet) { A.toast('O arquivo atual foi guardado no histórico.'); A.render(); }
+    else if (S.page[t.id] === 'history' && S.tid === t.id) A.render();
   }
 
   // ---------- abrir um envio antigo ----------
@@ -353,5 +377,5 @@
     const t = A.T(); S.hist[t.id].metric = e.target.value; render(t);
   });
 
-  window.Hist = { render, banner, afterUpload, backfill, restoreAll, click, pack, unpack };
+  window.Hist = { render, banner, afterUpload, backfill, restoreAll, click, pack, unpack, ensureCurrent };
 })();
