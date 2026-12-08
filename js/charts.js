@@ -22,7 +22,8 @@
     const body = a >= 1e9 ? (a / 1e9).toFixed(a >= 1e10 ? 0 : 1) + 'B' : a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K' : a.toFixed(0);
     return (v < 0 ? '-' : '') + cur + body;
   }
-  const pct = (x, d = 1) => (isFinite(x) ? (x * 100).toFixed(d) : '0') + '%';
+  // porcentagens sempre com uma casa decimal, no formato de números da ferramenta (ex.: 0,4%)
+  const pct = x => new Intl.NumberFormat(A.locale(), { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(isFinite(x) ? x : 0);
 
   // ---------- data ----------
   function prep(t, v) {
@@ -158,12 +159,12 @@
         if (s1 <= s0) return;
         const large = s1 - s0 > Math.PI ? 1 : 0;
         const p = (rad, an) => `${(cx + rad * Math.cos(an)).toFixed(2)},${(cy + rad * Math.sin(an)).toFixed(2)}`;
-        arcs += `<path class="ch-mk${x.on ? '' : ' dim'}" d="M${p(R, s0)}A${R},${R} 0 ${large} 1 ${p(R, s1)}L${p(r, s1)}A${r},${r} 0 ${large} 0 ${p(r, s0)}Z" style="fill:${ageFill(D, x.a)}" data-act="ch-age" data-a="${esc(x.a)}" data-tip="${esc(x.a)}|${esc(money(x.v, D.fmt))}|${esc(pct(x.v / sum))} of the positive balance"></path>`;
+        arcs += `<path class="ch-mk${x.on ? '' : ' dim'}" d="M${p(R, s0)}A${R},${R} 0 ${large} 1 ${p(R, s1)}L${p(r, s1)}A${r},${r} 0 ${large} 0 ${p(r, s0)}Z" style="fill:${ageFill(D, x.a)}" data-act="ch-age" data-a="${esc(x.a)}" data-tip="${esc(x.a)}|${esc(money(x.v, D.fmt))}|${esc(pct(D.total ? x.v / D.total : 0))} of the total balance"></path>`;
       });
-      const center = `${tx(cx, cy - 4, short(sum, D.fmt), 'ch-dn-v', 'middle')}${tx(cx, cy + 14, 'positive balance', 'ch-dn-l', 'middle')}`;
-      const lg = `<ul class="ch-dleg">${items.map(x => `<li class="${x.on ? '' : 'dim'}"><i style="background:${ageFill(D, x.a)}"></i><span>${esc(x.a || E.EMPTY_LABEL)}</span><b>${esc(short(x.v, D.fmt))}</b><em>${x.v > 0 ? esc(pct(x.v / sum, 0)) : ''}</em></li>`).join('')}</ul>`;
+      const center = `${tx(cx, cy - 4, short(D.total, D.fmt), 'ch-dn-v', 'middle')}${tx(cx, cy + 14, 'total balance', 'ch-dn-l', 'middle')}`;
+      const lg = `<ul class="ch-dleg">${items.map(x => `<li class="${x.on ? '' : 'dim'}"><i style="background:${ageFill(D, x.a)}"></i><span>${esc(x.a || E.EMPTY_LABEL)}</span><b class="${x.v < 0 ? 'neg' : ''}">${esc(short(x.v, D.fmt))}</b><em class="${x.v < 0 ? 'neg' : ''}">${esc(pct(D.total ? x.v / D.total : 0))}</em></li>`).join('')}</ul>`;
       return `<div class="ch-donut">${svgOpen(2 * R + 8, H, 'Balance by aging, donut')}${arcs}${center}</svg>${lg}</div>` +
-        (neg.length ? `<p class="ch-note">Left out of the donut because the balance is negative: ${neg.map(x => esc(x.a) + ' ' + esc(money(x.v, D.fmt))).join(', ')}.</p>` : '');
+        (neg.length ? `<p class="ch-note">Percentages are of the total balance. ${neg.map(x => esc(x.a)).join(', ')} ${neg.length > 1 ? 'have' : 'has'} a negative balance (credits), so ${neg.length > 1 ? 'they have' : 'it has'} no slice in the donut.</p>` : '');
     }
     if (s.aging === 'strip') {
       const pos = items.filter(x => x.v > 0), sum = pos.reduce((a, x) => a + x.v, 0);
@@ -172,7 +173,7 @@
       pos.forEach((x, i) => {
         const w = x.v / sum * W, gap = i < pos.length - 1 ? 2 : 0;
         if (w - gap > 0) out += `<rect class="ch-mk${x.on ? '' : ' dim'}" x="${x0.toFixed(1)}" y="${y}" width="${(w - gap).toFixed(1)}" height="${h}" rx="${i === 0 || i === pos.length - 1 ? 4 : 0}" style="fill:${ageFill(D, x.a)}" data-act="ch-age" data-a="${esc(x.a)}" data-tip="${esc(x.a)}|${esc(money(x.v, D.fmt))}|${esc(pct(x.v / sum))} of the positive balance"></rect>`;
-        if (w > 44) out += tx(x0 + 2, y - 8, pct(x.v / sum, 0), 'ch-v', 'start');
+        if (w > 44) out += tx(x0 + 2, y - 8, pct(x.v / sum), 'ch-v', 'start');
         x0 += w;
       });
       // marca o início dos atrasados há mais de 90 dias
@@ -263,14 +264,14 @@
     let acc = 0;
     const pts = [[0, 0]].concat(pos.map((x, i) => { acc += x.total; return [i + 1, acc / sum]; }));
     let out = svgOpen(W, H, 'Share of the balance held by the largest customers');
-    [0, .25, .5, .75, 1].forEach(p => { out += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(p).toFixed(1)}" y2="${Y(p).toFixed(1)}" class="ch-grid${p === 0 ? ' zero' : ''}"/>` + tx(pad.l - 6, Y(p) + 4, pct(p, 0), 'ch-ax', 'end'); });
+    [0, .25, .5, .75, 1].forEach(p => { out += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(p).toFixed(1)}" y2="${Y(p).toFixed(1)}" class="ch-grid${p === 0 ? ' zero' : ''}"/>` + tx(pad.l - 6, Y(p) + 4, pct(p), 'ch-ax', 'end'); });
     out += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(n)}" y2="${Y(1)}" class="ch-even"/>`;
     out += `<path class="ch-area" d="M${X(0)},${Y(0)}${pts.map(p => `L${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('')}L${X(n).toFixed(1)},${Y(0)}Z"/>`;
     out += `<path class="ch-line" d="${pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('')}"/>`;
     // 80% e marcos
     const k80 = pts.findIndex(p => p[1] >= 0.8);
     if (k80 > 0) out += `<line x1="${X(k80).toFixed(1)}" x2="${X(k80).toFixed(1)}" y1="${Y(0)}" y2="${Y(pts[k80][1]).toFixed(1)}" class="ch-ref"/>` + tx(X(k80) + 6, Y(0.8) + 16, `80% of the balance: top ${k80} of ${n} customers`, 'ch-ref-l', X(k80) > W * 0.6 ? 'end' : 'start', X(k80) > W * 0.6 ? ` dx="-12"` : '');
-    [5, 10, 20].filter(k => k < n).forEach(k => { out += `<circle cx="${X(k).toFixed(1)}" cy="${Y(pts[k][1]).toFixed(1)}" r="4.5" class="ch-dot"/>` + tx(X(k) + 6, Y(pts[k][1]) + 20, `Top ${k}: ${pct(pts[k][1], 0)}`, 'ch-v', 'start'); });
+    [5, 10, 20].filter(k => k < n).forEach(k => { out += `<circle cx="${X(k).toFixed(1)}" cy="${Y(pts[k][1]).toFixed(1)}" r="4.5" class="ch-dot"/>` + tx(X(k) + 6, Y(pts[k][1]) + 20, `Top ${k}: ${pct(pts[k][1])}`, 'ch-v', 'start'); });
     out += tx(pad.l, H - 8, 'Customers, largest balance first', 'ch-ax', 'start') + tx(W - pad.r, H - 8, String(n), 'ch-ax', 'end');
     out += `<line class="ch-cross" x1="0" x2="0" y1="${pad.t}" y2="${Y(0)}" visibility="hidden"/><circle class="ch-crossdot" r="5" visibility="hidden"/>`;
     out += `<rect class="ch-hit ch-cumhit" x="${pad.l}" y="${pad.t}" width="${W - pad.l - pad.r}" height="${H - pad.t - pad.b}" data-n="${n}"></rect>`;
@@ -295,11 +296,11 @@
       const darkTxt = isDark() ? ix >= 4 : ix <= 2;
       const g = 1;
       const w = Math.max(0, r.w - 2 * g), h = Math.max(0, r.h - 2 * g);
-      out += `<rect class="ch-mk tm${r.other ? ' other' : ''}" x="${(r.x + g).toFixed(1)}" y="${(r.y + g).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="3" style="fill:var(${ix ? '--ag' + ix : '--ag-none'})" ${r.other ? '' : `data-act="ch-cust" data-k="${esc(r.key)}"`} data-tip="${esc(r.label)}|${esc(money(r.v, D.fmt))}|${esc(pct(share, 0))} of it over 90 days"></rect>`;
+      out += `<rect class="ch-mk tm${r.other ? ' other' : ''}" x="${(r.x + g).toFixed(1)}" y="${(r.y + g).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="3" style="fill:var(${ix ? '--ag' + ix : '--ag-none'})" ${r.other ? '' : `data-act="ch-cust" data-k="${esc(r.key)}"`} data-tip="${esc(r.label)}|${esc(money(r.v, D.fmt))}|${esc(pct(share))} of it over 90 days"></rect>`;
       if (w > 60 && h > 34) {
         out += tx(r.x + 8, r.y + 19, clip(r.label, w - 14), 'tm-l ' + (darkTxt ? 'ink' : 'paper'), 'start');
         out += tx(r.x + 8, r.y + 35, short(r.v, D.fmt) + (h > 52 ? '' : ''), 'tm-v ' + (darkTxt ? 'ink' : 'paper'), 'start');
-        if (h > 54 && w > 90) out += tx(r.x + 8, r.y + 51, pct(share, 0) + ' over 90 days', 'tm-s ' + (darkTxt ? 'ink' : 'paper'), 'start');
+        if (h > 54 && w > 90) out += tx(r.x + 8, r.y + 51, pct(share) + ' over 90 days', 'tm-s ' + (darkTxt ? 'ink' : 'paper'), 'start');
       }
     });
     out += '</svg>';
