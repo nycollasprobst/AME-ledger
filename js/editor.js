@@ -456,6 +456,7 @@
       return `<div class="kpirow">
         <div class="crow">${inp('kpis.' + i + '.label', k.label, { ph: 'Nome do indicador' })}${sel('kpis.' + i + '.agg', k.agg, AGG_OPTS, { rr: 1 })}${k.agg === 'count' ? '' : colSel('kpis.' + i + '.col', k.col, k.agg === 'distinct' ? cols : numCols)}${sel('kpis.' + i + '.fmt', k.fmt || 'auto', fmtOpts('number'))}${mv('kpis', i)}${del('kpis', i)}</div>
         ${condRow(t, v.source, cols, 'kpis.' + i + '.filter', k.filter, '', { lead: 'só quando', empty: 'sempre (sem condição)' })}
+        ${i === 0 ? fld('Filtro para o leitor (botão no canto do indicador)', colSel('kpis.0.pick', k.pick || '', cols.filter(c => c.type !== 'number'), { empty: 'Sem filtro' }), 'O leitor escolhe um ou mais valores desta coluna (ex.: Aging) e o indicador mostra só a soma deles.') : ''}
       </div>`;
     }).join('') + addBtn('kpis', { label: '', agg: 'sum', col: '', fmt: 'auto' }, 'Adicionar indicador');
   }

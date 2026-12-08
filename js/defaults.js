@@ -4,7 +4,7 @@ window.makeDefaultConfig = function () {
   const S = window.DEFAULT_SCHEMA;
   const id = () => Math.random().toString(36).slice(2, 9);
   return {
-    schemaVersion: 6,
+    schemaVersion: 7,
     settings: { locale: 'en-US' },
     lists: window.makeDefaultLists(),
     trackers: [
@@ -105,7 +105,7 @@ window.makeArViews = function () {
         detail: ['Customer Name', 'Transaction Number', 'Transaction Type', 'Transaction Date', 'Due Date', 'Days Late', 'Aging', 'Dollar Value']
       },
       kpis: [
-        { label: 'Total open balance', agg: 'sum', col: 'Dollar Value', fmt: 'usda' },
+        { label: 'Total open balance', agg: 'sum', col: 'Dollar Value', fmt: 'usda', pick: 'Aging' },
         { label: 'Over 90 days', agg: 'sum', col: 'Dollar Value', fmt: 'usda', filter: { col: 'Aging', op: 'in', v: window.AR_OVERDUE.slice() } },
         { label: 'Accounts', agg: 'distinct', col: 'Customer Number', fmt: 'int' }
       ],

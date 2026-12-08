@@ -92,6 +92,12 @@
       if (eb && !(eb.importFilters || []).length) eb.importFilters = [{ col: 'Sales Region', op: 'in', v: ['Americas'] }];
       c.schemaVersion = 6;
     }
+    // v7: filtro de Aging no indicador principal do All AME accounts
+    if ((c.schemaVersion || 1) < 7) {
+      const ar = (c.trackers || []).find(t => t.id === 'ar');
+      (ar ? ar.views : []).forEach(v => { const k = (v.kpis || [])[0]; if (k && k.col === 'Dollar Value' && k.agg === 'sum' && !(k.filter && k.filter.col) && k.pick === undefined) k.pick = 'Aging'; });
+      c.schemaVersion = 7;
+    }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });
@@ -688,22 +694,53 @@
     const { rows, typeOf, meta, ref } = viewRows(t, v);
     // indicadores
     const kp = (v.kpis || []).filter(k => k.agg);
-    root.querySelector('.vb-kpis').innerHTML = kp.length ? kpiBand(kp, rows, typeOf, meta, ref) : '';
+    root.querySelector('.vb-kpis').innerHTML = kp.length ? kpiBand(kp, rows, typeOf, meta, ref, v) : '';
     root.querySelector('.vb-kpis').hidden = !kp.length;
     root.querySelector('.vb-table').innerHTML = v.type === 'pivot' ? pivotTable(t, v, rows, typeOf, meta) : listTable(t, v, rows, typeOf, meta);
   }
 
-  function kpiValue(k, rows, typeOf, ref) {
+  function kpiValue(k, rows, typeOf, ref, pickSel) {
     let rs = rows;
     if (k.filter && E.isActive(k.filter)) rs = E.applyFilters(rows, [k.filter], 'all', typeOf, ref);
+    if (k.pick && pickSel) rs = rs.filter(r => pickSel.includes(r[k.pick] == null ? '' : String(r[k.pick])));
     const val = E.aggregate(rs, k.agg, k.col);
     return fv(val, k.fmt && k.fmt !== 'auto' ? k.fmt : defFmt(typeOf(k.col), k.agg), 'number');
   }
-  function kpiBand(kp, rows, typeOf, meta, ref) {
+  /** Opções do filtro do indicador, na ordem das colunas da tabela quando ela usa a mesma coluna. */
+  function kpiOpts(k, rows, v) {
+    const vals = E.distinct(rows, k.pick, 200).map(x => x.value);
+    const order = v && v.type === 'pivot' && v.pivot && v.pivot.colDim === k.pick ? (v.pivot.colOrder || []) : [];
+    const ix = x => { const i = order.indexOf(x); return i < 0 ? 1e6 : i; };
+    return vals.sort((a, b) => ix(a) - ix(b) || String(a).localeCompare(String(b), undefined, { numeric: true }));
+  }
+  function kpiPickNote(sel, opts) {
+    if (!sel) return '';
+    if (!sel.length) return 'No period selected';
+    const nm = sel.map(x => x || E.EMPTY_LABEL);
+    if (nm.length <= 3) return nm.length === 1 ? nm[0] : nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1];
+    return `${sel.length} of ${opts.length} periods`;
+  }
+  function kpiBand(kp, rows, typeOf, meta, ref, v) {
     const [first, ...rest] = kp;
     const sub = k => k.agg === 'count' ? 'Rows' : `${E.AGG_LABEL[k.agg]} of ${labelOf(meta, k.col)}`;
+    const canPick = first.pick && meta.has(first.pick) && v;
+    const opts = canPick ? kpiOpts(first, rows, v) : [];
+    let sel = canPick ? (S.ui.kf || {})[v.id] : null;
+    if (sel) { sel = sel.filter(x => opts.includes(x)); if (sel.length === opts.length) sel = null; }
+    const pickLabel = canPick ? labelOf(meta, first.pick) : '';
     return `
-      <div class="kpi-main"><span class="kpi-l">${esc(first.label || sub(first))}</span><strong>${esc(kpiValue(first, rows, typeOf, ref))}</strong></div>
+      <div class="kpi-main${sel ? ' picked' : ''}">
+        <div class="kpi-top">
+          <span class="kpi-l">${esc(first.label || sub(first))}${sel ? `<em class="kpi-note">${esc(kpiPickNote(sel, opts))}</em>` : ''}</span>
+          ${canPick ? `<button class="kpi-f${sel ? ' on' : ''}" data-act="kpi-f" aria-expanded="false" aria-label="Filter by ${esc(pickLabel)}" title="Filter by ${esc(pickLabel)}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 2h10L7.2 6.6V10L4.8 11V6.6z"/></svg></button>` : ''}
+        </div>
+        <strong>${esc(kpiValue(first, rows, typeOf, ref, sel))}</strong>
+        ${canPick ? `<div class="kpi-pop" role="dialog" aria-label="Filter by ${esc(pickLabel)}" hidden>
+          <span class="kpi-pop-h">${esc(pickLabel)}</span>
+          <label class="kp-all"><input type="checkbox" data-act="kpi-all" ${!sel ? 'checked' : ''}><span>All</span></label>
+          ${opts.map(x => `<label><input type="checkbox" data-act="kpi-pick" value="${esc(x)}" ${!sel || sel.includes(x) ? 'checked' : ''}><span>${esc(x || E.EMPTY_LABEL)}</span></label>`).join('')}
+        </div>` : ''}
+      </div>
       ${rest.length ? `<div class="kpi-strips">${rest.map(k => `<div class="kpi-s"><span>${esc(k.label || sub(k))}</span><strong>${esc(kpiValue(k, rows, typeOf, ref))}</strong></div>`).join('')}</div>` : ''}`;
   }
 
@@ -1490,6 +1527,7 @@
   // ================= eventos =================
   document.addEventListener('click', e => {
     if (!e.target.closest('#hf-pop') && !e.target.closest('[data-act=hf]')) closeHf();
+    if (!e.target.closest('.kpi-pop') && !e.target.closest('[data-act=kpi-f]')) closeKpiPop();
     const el = e.target.closest('[data-act]');
     if (!el) {
       // fecha popovers de filtro ao clicar fora
@@ -1508,6 +1546,12 @@
       case 'modal-close': closeModal(); break;
       case 'upload': if (isDev()) openUpload(); break;
       case 'supp': if (isDev()) openSupp(el.dataset.id); break;
+      case 'kpi-f': {
+        const pop = el.closest('.kpi-main').querySelector('.kpi-pop');
+        const open = pop.hidden; closeKpiPop();
+        if (open) { pop.hidden = false; el.setAttribute('aria-expanded', 'true'); const f = pop.querySelector('input'); if (f) f.focus({ preventScroll: true }); }
+        break;
+      }
       case 'hf': if (v) { if ($('#hf-pop') && S.hfAnchor === el) closeHf(); else openHf(el, t, v, el.dataset.key); } break;
       case 'hf-clear-all': if (v) { delete S.ui.hf[v.id]; delete S.ui.psort[v.id]; fillView(t, v); } break;
       case 'hl': if (v) { S.ui.hl[v.id] = !hlOn(v); A.LS.set('razao.hl', JSON.stringify(S.ui.hl)); el.setAttribute('aria-checked', hlOn(v)); fillView(t, v); } break;
@@ -1545,8 +1589,30 @@
       $$('label', el.parentElement.querySelector('.qf-list')).forEach(l => { l.hidden = !l.textContent.toLowerCase().includes(q); });
     }
   });
+  function closeKpiPop() { $$('.kpi-pop:not([hidden])').forEach(p => { p.hidden = true; const b = p.closest('.kpi-main').querySelector('.kpi-f'); if (b) b.setAttribute('aria-expanded', 'false'); }); }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.kpi-pop:not([hidden])')) { const b = $('.kpi-pop:not([hidden])').closest('.kpi-main').querySelector('.kpi-f'); closeKpiPop(); if (b) b.focus(); } });
+  /** Atualiza só o indicador principal, mantendo a janelinha do filtro aberta. */
+  function kpiApply(el) {
+    const t = T(), vb = el.closest('.vb'), v = t && vb ? t.views.find(x => x.id === vb.dataset.vid) : null;
+    if (!v) return;
+    const pop = el.closest('.kpi-pop'), boxes = $$('input[data-act=kpi-pick]', pop);
+    if (el.dataset.act === 'kpi-all') boxes.forEach(b => { b.checked = el.checked; });
+    const picked = boxes.filter(b => b.checked).map(b => b.value);
+    S.ui.kf = S.ui.kf || {};
+    if (picked.length === boxes.length) delete S.ui.kf[v.id]; else S.ui.kf[v.id] = picked;
+    const { rows, typeOf, meta, ref } = viewRows(t, v);
+    const kp = (v.kpis || []).filter(k => k.agg);
+    const tmp = document.createElement('div'); tmp.innerHTML = kpiBand(kp, rows, typeOf, meta, ref, v);
+    const main = vb.querySelector('.kpi-main'), fresh = tmp.querySelector('.kpi-main');
+    main.className = fresh.className;
+    main.querySelector('.kpi-top').replaceWith(fresh.querySelector('.kpi-top'));
+    main.querySelector('strong').replaceWith(fresh.querySelector('strong'));
+    main.querySelector('.kpi-f').setAttribute('aria-expanded', 'true');
+    const all = pop.querySelector('[data-act=kpi-all]'); all.checked = picked.length === boxes.length; all.indeterminate = picked.length > 0 && picked.length < boxes.length;
+  }
   document.addEventListener('change', e => {
     const el = e.target;
+    if (el.dataset.act === 'kpi-pick' || el.dataset.act === 'kpi-all') return kpiApply(el);
     if (el.dataset.act === 'qf') {
       const t = T(), vb = el.closest('.vb'), v = t.views.find(x => x.id === vb.dataset.vid);
       const m = S.ui.qf[v.id] = S.ui.qf[v.id] || {};
