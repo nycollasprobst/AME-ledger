@@ -728,7 +728,8 @@
       if (S.devOk && m && k !== null) return `<td class="note" data-act="note" data-m="${esc(m.id)}" data-k="${esc(k)}" tabindex="0" title="Click to edit">${esc(val)}</td>`;
       return `<td class="note-ro">${esc(val)}</td>`;
     }
-    return `<td${sp.attrNum(a) ? ' class="num"' : ''}>${esc(sp.attrText(n, a))}</td>`;
+    const txt = sp.attrText(n, a);
+    return `<td class="${sp.attrNum(a) ? 'num' : 'txt'}"${txt.length > 34 ? ` title="${esc(txt)}"` : ''}>${esc(txt)}</td>`;
   }
 
   function pivotTable(t, v, rows, typeOf, meta) {
@@ -755,7 +756,7 @@
         const a = Math.min(1, Math.max(0, val || 0) / max);
         if (a > 0.02) style = ` style="--h:${(a * 0.55).toFixed(3)}"`;
       }
-      const tone = sp.tone(val, ck);
+      const tone = isTotal ? '' : sp.tone(val, ck); // a linha de total nunca é pintada
       const neg = typeof val === 'number' && val < 0;
       return `<td class="num${neg ? ' neg' : ''}${ck === '*' && res.colDim ? ' tot' : ''}${style ? ' heat' : ''}${tone ? ' tone-' + tone : ''}"${style}><button class="drill" data-act="drill" data-i="${idx}" data-c="${esc(ck)}">${esc(fv(val, sp.mFmt(m), 'number'))}</button></td>`;
     };
@@ -778,7 +779,7 @@
       head = `<tr>${sp.before.map(a => `<th${rs}${sp.attrNum(a) ? ' class="num"' : ''}>${esc(a.label || sp.L(a.col))}</th>`).join('')}${res.dims.map(d => `<th${rs}>${esc(sp.L(d))}</th>`).join('')}${sp.middle.map(a => `<th${rs}${sp.attrNum(a) ? ' class="num"' : ''}>${esc(a.label || sp.L(a.col))}</th>`).join('')}${valHead1}${sp.after.map(a => `<th${rs}${sp.attrNum(a) ? ' class="num"' : ''}>${esc(a.label || sp.L(a.col))}</th>`).join('')}</tr>${valHead2}`;
       res.tree.forEach(n => {
         const idx = flatNodes.push(n) - 1;
-        const dimTds = n.other ? `<td colspan="${res.dims.length}"><em>${esc(n.label)}</em></td>` : n.vals.map(x => `<td>${esc(x)}</td>`).join('');
+        const dimTds = n.other ? `<td colspan="${res.dims.length}"><em>${esc(n.label)}</em></td>` : n.vals.map(x => `<td class="txt"${String(x).length > 34 ? ` title="${esc(x)}"` : ''}>${esc(x)}</td>`).join('');
         body += `<tr>${sp.before.map(a => attrTd(t, sp, n, a)).join('')}${dimTds}${sp.middle.map(a => attrTd(t, sp, n, a)).join('')}${valueCells(n, idx, false)}${sp.after.map(a => attrTd(t, sp, n, a)).join('')}</tr>`;
       });
       if (sp.totalRow !== 'none') {
