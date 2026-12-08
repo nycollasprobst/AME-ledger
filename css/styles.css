@@ -6,7 +6,7 @@
   TYPE    Inter Tight 600/700 para títulos e mostradores; Inter com algarismos tabulares para tudo o mais.
 */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: light-dark(#d5dbe0, #16191c);
   --panel: light-dark(#ffffff, #1e2226);
   --panel-2: light-dark(#eef1f3, #262b30);
@@ -75,6 +75,9 @@ code { font-size: 13px; background: var(--panel-2); padding: 1px 5px; border-rad
 .mode { display: flex; border: 1px solid #4a535b; border-radius: 4px; padding: 2px; }
 .mode button { border: 0; background: none; color: #b8c1c8; padding: 6px 12px; border-radius: 3px; font-size: 13px; font-weight: 600; }
 .mode button.on { background: #fff; color: #000; }
+.theme-b { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 1px solid #4a535b; border-radius: 4px; background: none; color: #b8c1c8; cursor: pointer; }
+.theme-b:hover { color: #fff; border-color: #fff; }
+.theme-b svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 
 body[data-auth=out] .mode, body[data-auth=out] .trk, body[data-auth=out] .sync, body[data-auth=out] .who, body[data-auth=out] [data-act=signout] { display: none; }
 .who { font-size: 13px; color: #b8c1c8; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -4,7 +4,7 @@ window.makeDefaultConfig = function () {
   const S = window.DEFAULT_SCHEMA;
   const id = () => Math.random().toString(36).slice(2, 9);
   return {
-    schemaVersion: 7,
+    schemaVersion: 8,
     settings: { locale: 'en-US' },
     lists: window.makeDefaultLists(),
     trackers: [

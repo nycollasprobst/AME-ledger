@@ -96,6 +96,15 @@
     return s;
   }
 
+  /** Chave para cruzar arquivos de apoio (ex.: CARA report) pela referência do ticket.
+   *  "EB123456", "EB 123456", "eb-123456" viram todos "eb123456"; outros valores perdem os espaços internos. */
+  function refKey(v) {
+    let s = normKey(v);
+    if (!s) return '';
+    const m = s.match(/(?:^|[^a-z])eb\s*[-_.]?\s*(\d{6})(?!\d)/);
+    return m ? 'eb' + m[1] : s.replace(/\s+/g, '');
+  }
+
   function makeCalc(def, refDate, ctx) {
     const key = 'c:' + def.id;
     if (def.type === 'lookup') {
@@ -494,7 +503,7 @@
   const api = {
     DAY, OPS, OP_LABEL, AGG_LABEL, FMT_LABEL, OP_LABEL_PT, AGG_LABEL_PT, FMT_LABEL_PT, EMPTY_LABEL,
     isBlank, parseDate, toNumber, isoDate, coerce, inferType,
-    bucketLabels, parseEdges, compileFormula, makeCalc, normKey, calcType, materialize,
+    bucketLabels, parseEdges, compileFormula, makeCalc, normKey, calcType, materialize, refKey,
     test, isActive, applyFilters, cmp, sortRows, aggregate, distinct, pivot, keyOf, orderValues, format
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

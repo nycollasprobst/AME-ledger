@@ -98,6 +98,12 @@
       (ar ? ar.views : []).forEach(v => { const k = (v.kpis || [])[0]; if (k && k.col === 'Dollar Value' && k.agg === 'sum' && !(k.filter && k.filter.col) && k.pick === undefined) k.pick = 'Aging'; });
       c.schemaVersion = 7;
     }
+    // v8: o CARA report é cruzado pela referência do ticket (Reference), nunca pelo IC01
+    if ((c.schemaVersion || 1) < 8) {
+      const eb = (c.trackers || []).find(t => t.id === 'ebs');
+      ((eb && eb.suppFiles) || []).forEach(f => { if (f.id === 'cara') { f.matchCol = 'Reference'; f.fileKey = 'Reference'; } });
+      c.schemaVersion = 8;
+    }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });
@@ -185,7 +191,7 @@
       const o = {};
       for (let i = 0; i < cols.length; i++) o[cols[i]] = E.coerce(arr[i], types[cols[i]]);
       for (const [k, f] of calcs) o[k] = f(o);
-      for (const [k, mc, store] of sp) { const kv = E.normKey(o[mc]); o[k] = kv && store[kv] !== undefined ? store[kv] : null; }
+      for (const [k, mc, store] of sp) { const kv = E.refKey(o[mc]); const old = kv && store[kv] === undefined ? E.normKey(o[mc]) : ''; o[k] = kv && store[kv] !== undefined ? store[kv] : old && store[old] !== undefined ? store[old] : null; }
       for (const m of mans) { const kv = o[m.keyColumn]; const n = notes[m.id] || {}; o['m:' + m.id] = kv === null || kv === undefined ? null : (n[String(kv)] !== undefined ? n[String(kv)] : null); }
       return o;
     });
@@ -493,6 +499,12 @@
   }
 
   // ================= casca =================
+  function themeBtn() {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    return `<button class="theme-b" data-act="theme" aria-label="${dark ? 'Switch to light theme' : 'Switch to dark theme'}" title="${dark ? 'Light theme' : 'Dark theme'}">${dark
+      ? '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>'
+      : '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1z"/></svg>'}</button>`;
+  }
   function renderShell() {
     $('#app').innerHTML = `
       <header class="top">
@@ -501,6 +513,7 @@
         <div class="top-r">
           <button class="sync" id="sync" data-act="retry-save" disabled></button>
           ${A.email && !A.isLocal ? `<span class="who" title="Signed in as ${esc(A.email)}">${esc(A.email)}</span><button class="link inv" data-act="signout">Sign out</button>` : ''}
+          ${themeBtn()}
           <div class="mode" role="group" aria-label="Mode">
             <button data-act="mode" data-m="view">Reader</button>
             <button data-act="mode" data-m="dev">Developer</button>
@@ -1136,9 +1149,9 @@
       const sorted = E.sortRows(rows, usr ? [usr] : v.sort, typeOf);
       const fmtOf = c => c.fmt && c.fmt !== 'auto' ? c.fmt : defFmt(typeOf(c.col));
       const refD = refDate(S.data[t.id]);
-      const mk = (r, c) => { const x = r[c.col]; const ty = typeOf(c.col); const tn = toneOf(v, r, typeOf, refD, c.col); return { raw: x, text: fv(x, fmtOf(c), ty), num: isNum(ty, fmtOf(c)), date: ty === 'date', tone: tn.cell || tn.row }; };
+      const mk = (r, c) => { const x = r[c.col]; const ty = typeOf(c.col); const tn = toneOf(v, r, typeOf, refD, c.col); return { raw: x, text: fv(x, fmtOf(c), ty), num: isNum(ty, fmtOf(c)), date: ty === 'date', fmt: fmtOf(c), tone: tn.cell || tn.row }; };
       const out = [];
-      const totalRow = rs => cols.map((c, i) => c.total ? (s => ({ raw: s, text: fv(s, fmtOf(c), 'number'), num: true }))(E.aggregate(rs, 'sum', c.col)) : { raw: '', text: '' });
+      const totalRow = rs => cols.map((c, i) => c.total ? (s => ({ raw: s, text: fv(s, fmtOf(c), 'number'), num: true, fmt: fmtOf(c) }))(E.aggregate(rs, 'sum', c.col)) : { raw: '', text: '' });
       if (v.groupBy && meta.has(v.groupBy)) {
         const groups = new Map();
         for (const r of sorted) { const k = E.keyOf(r[v.groupBy]); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
@@ -1159,7 +1172,7 @@
     const cellsOf = (n, isTotal) => { const cs = []; colKeys.forEach(ck => ms.forEach((m, mi) => {
       const val = n.cells[mi + '|' + ck];
       const empty = (!n.cells['#|' + ck] && m.agg !== 'count') || (isTotal && sp.totalRow === 'grand' && ck !== '*');
-      cs.push(empty ? { raw: '', text: '', num: true } : { raw: val, text: fv(val, sp.mFmt(m), 'number'), num: true, tone: isTotal ? '' : sp.tone(val, ck), bold: ck === '*' });
+      cs.push(empty ? { raw: '', text: '', num: true } : { raw: val, text: fv(val, sp.mFmt(m), 'number'), num: true, fmt: sp.mFmt(m), tone: isTotal ? '' : sp.tone(val, ck), bold: ck === '*' });
     })); return cs; };
     const out = [];
     let headers;
@@ -1168,7 +1181,7 @@
       res.tree.forEach(n => {
         const txt = x => ({ raw: x, text: x });
         const dimCells = n.other ? [txt(n.label)].concat(res.dims.slice(1).map(() => txt(''))) : n.vals.map(txt);
-        const at = a => n.other ? txt('') : (sp.attrNum(a) ? { raw: attrVal(n.rows, a.col), text: sp.attrText(n, a), num: true } : txt(sp.attrText(n, a)));
+        const at = a => n.other ? txt('') : (sp.attrNum(a) ? { raw: attrVal(n.rows, a.col), text: sp.attrText(n, a), num: true, fmt: a.fmt && a.fmt !== 'auto' ? a.fmt : 'int' } : txt(sp.attrText(n, a)));
         out.push({ kind: 'row', cells: sp.before.map(at).concat(dimCells, sp.middle.map(at), cellsOf(n, false), sp.after.map(at)) });
       });
       if (sp.totalRow !== 'none') {
@@ -1188,7 +1201,110 @@
     return { headers, rows: out };
   }
 
-  function exportExcel(t, v) {
+  // ---------- Excel formatado (ExcelJS, carregado só quando alguém baixa) ----------
+  const EXCELJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+  let exceljsP = null;
+  function loadExcelJS() {
+    if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+    if (!exceljsP) exceljsP = new Promise((ok, bad) => {
+      const s = document.createElement('script'); s.src = EXCELJS_URL; s.async = true;
+      s.onload = () => window.ExcelJS ? ok(window.ExcelJS) : bad(new Error('ExcelJS'));
+      s.onerror = () => { exceljsP = null; bad(new Error('ExcelJS')); };
+      document.head.appendChild(s);
+    });
+    return exceljsP;
+  }
+  const XL_FMT = {
+    usda: '_($* #,##0.00_);_($* (#,##0.00);_($* "-"??_);_(@_)',
+    eura: '_([$€-x-euro2] * #,##0.00_);_([$€-x-euro2] * (#,##0.00);_([$€-x-euro2] * "-"??_);_(@_)',
+    usd: '"$"#,##0.00;[Red]-"$"#,##0.00', eur: '[$€-x-euro2] #,##0.00;[Red]-[$€-x-euro2] #,##0.00', brl: '"R$" #,##0.00;[Red]-"R$" #,##0.00',
+    int: '#,##0;[Red]-#,##0', num2: '#,##0.00;[Red]-#,##0.00', compact: '#,##0', pct: '0.0"%"', date: 'dd/mm/yyyy', datetime: 'dd/mm/yyyy hh:mm'
+  };
+  const XL_TONE = { yellow: ['FFFFFF00', 'FF000000'], red: ['FFFDE3E0', 'FFD81E13'], amber: ['FFFDECCC', 'FF8A4B00'], green: ['FFDCF3E3', 'FF13662F'], blue: ['FFDDE8FB', 'FF1B4FA0'], gray: ['FFE7EAED', 'FF000000'] };
+  async function exportExcelStyled(t, v) {
+    const XL = await loadExcelJS();
+    const m = exportModel(t, v);
+    const wb = new XL.Workbook(); wb.creator = 'AME Ledger'; wb.created = new Date();
+    const sheetName = v.name.slice(0, 31).replace(/[:\\/?*\[\]]/g, ' ');
+    const ws = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', ySplit: 4, showGridLines: false }] });
+    const nCol = m.headers.length;
+    const live = S.data[t.id], meta = live && live.meta;
+    const font = { name: 'Arial', size: 10 };
+    // título
+    ws.getCell(1, 1).value = `${t.name}: ${v.name}`;
+    ws.getCell(1, 1).font = { name: 'Arial', size: 14, bold: true };
+    ws.getCell(2, 1).value = (S.snap[t.id] ? 'Update of ' : 'Data as of ') + (meta ? fmtLong(meta.uploadedAt) : '') + `. Exported ${fmtLong(new Date().toISOString())}.` + (hfNoteText(v) ? ' ' + hfNoteText(v) : '');
+    ws.getCell(2, 1).font = { name: 'Arial', size: 9, color: { argb: 'FF434C54' } };
+    ws.getRow(1).height = 22;
+    // cabeçalho
+    const thin = c => ({ style: 'thin', color: { argb: c } });
+    const numCol = m.headers.map((_, i) => m.rows.some(r => r.cells[i] && r.cells[i].num && r.cells[i].raw !== '' && r.cells[i].raw != null));
+    const hr = ws.getRow(4);
+    m.headers.forEach((h, i) => {
+      const c = hr.getCell(i + 1);
+      c.value = h;
+      c.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF000000' } };
+      c.alignment = { vertical: 'middle', horizontal: numCol[i] ? 'right' : 'left', wrapText: true, indent: numCol[i] ? 1 : 0 };
+      c.border = { top: thin('FF000000'), bottom: thin('FF000000'), left: thin('FF5D666E'), right: thin('FF5D666E') };
+    });
+    hr.height = 30;
+    // linhas
+    m.rows.forEach((r, ri) => {
+      const row = ws.getRow(5 + ri);
+      r.cells.forEach((cl, i) => {
+        const c = row.getCell(i + 1);
+        let val = cl.raw === null || cl.raw === undefined ? '' : cl.raw;
+        if (cl.date && val) { const d = E.parseDate(val); if (d) val = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes())); }
+        else if (cl.num && val !== '' && typeof val !== 'number') { const n = E.toNumber(val); if (n !== null) val = n; }
+        if (i === 0 && r.level && typeof val === 'string') val = val.trim();
+        c.value = val === '' ? null : val;
+        const f = cl.date ? (cl.fmt === 'datetime' ? XL_FMT.datetime : XL_FMT.date) : cl.num ? (XL_FMT[cl.fmt] || XL_FMT.num2) : null;
+        if (f) c.numFmt = f;
+        const bold = r.kind !== 'row' || (cl.bold && r.kind === 'row');
+        const tone = cl.tone && XL_TONE[cl.tone];
+        c.font = Object.assign({}, font, { bold: bold || !!tone }, tone ? { color: { argb: tone[1] } } : {});
+        const bg = tone ? tone[0] : r.kind === 'total' ? 'FFD5DBE0' : r.kind === 'group' ? 'FFEEF1F3' : null;
+        if (bg) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
+        c.alignment = { vertical: 'middle', horizontal: cl.num ? 'right' : 'left', indent: i === 0 && r.level ? Math.min(r.level, 6) : cl.num ? 1 : 0 };
+        c.border = r.kind === 'total'
+          ? { top: { style: 'medium', color: { argb: 'FF000000' } }, bottom: thin('FF000000'), left: thin('FFB4BDC4'), right: thin('FFB4BDC4') }
+          : { top: thin('FFE2E6E9'), bottom: thin('FFE2E6E9'), left: thin('FFE2E6E9'), right: thin('FFE2E6E9') };
+      });
+    });
+    // larguras
+    m.headers.forEach((h, i) => {
+      const longest = Math.max(String(h).length * 0.9, ...m.rows.slice(0, 400).map(r => String(r.cells[i] ? r.cells[i].text : '').length + (numCol[i] ? 3 : 1)));
+      ws.getColumn(i + 1).width = Math.min(46, Math.max(numCol[i] ? 13 : 10, Math.ceil(longest + 1)));
+    });
+    if (m.rows.some(r => r.kind === 'row')) {
+      const lastData = 4 + m.rows.filter(r => r.kind !== 'total').length;
+      ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: lastData, column: nCol } };
+    }
+    ws.pageSetup = { orientation: nCol > 7 ? 'landscape' : 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '4:4' };
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = exportName(t, v);
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  function exportName(t, v) {
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    return `${t.name} - ${v.name} - ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`;
+  }
+  function hfNoteText(v) {
+    const n = Object.keys(hfOf(v) || {}).length + Object.values(S.ui.qf[v.id] || {}).filter(x => x && x.length).length + (S.ui.q[v.id] ? 1 : 0);
+    return n ? `Filtered view (${n} filter${n > 1 ? 's' : ''} applied).` : '';
+  }
+  async function exportExcel(t, v) {
+    toast('Preparing the Excel file…');
+    try { await exportExcelStyled(t, v); return; }
+    catch (e) { console.warn('formatted export failed, falling back', e); }
+    exportExcelPlain(t, v);
+  }
+
+  function exportExcelPlain(t, v) {
     if (!window.XLSX) return toast('The Excel library did not load. Check your connection.', true);
     const m = exportModel(t, v);
     const aoa = [m.headers].concat(m.rows.map(r => r.cells.map(c => {
@@ -1199,8 +1315,7 @@
     ws['!cols'] = m.headers.map((h, i) => ({ wch: Math.min(48, Math.max(10, String(h).length + 2, ...m.rows.slice(0, 200).map(r => String(r.cells[i] ? r.cells[i].text : '').length + 1))) }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, v.name.slice(0, 31).replace(/[:\\/?*\[\]]/g, ' '));
-    const d = new Date(), p = n => String(n).padStart(2, '0');
-    try { XLSX.writeFile(wb, `${t.name} - ${v.name} - ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`); }
+    try { XLSX.writeFile(wb, exportName(t, v)); toast('Downloaded without formatting (the formatting library did not load).', true); }
     catch (e) { toast('The browser blocked the download.', true); }
   }
 
@@ -1409,7 +1524,7 @@
     const i = src.columns.indexOf(f.matchCol);
     if (i < 0) return [];
     const set = new Set();
-    src.rows.forEach(r => { const k = E.normKey(r[i]); if (k) set.add(k); });
+    src.rows.forEach(r => { const k = E.refKey(r[i]); if (k) set.add(k); });
     return [...set];
   }
   async function saveSupp(t, f, map, keys) {
@@ -1440,7 +1555,7 @@
     if (!f) return;
     modal(`
       <div class="m-head"><h2>Enviar ${esc(f.name)}</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
-      <p class="m-sub">Preenche <b>${esc((f.bring || []).join(', '))}</b> em cada linha dos dados atuais do ${esc(t.name)}, cruzando <b>${esc(f.matchCol)}</b> com a coluna <b>${esc(f.fileKey)}</b> do arquivo. Só esses valores ficam guardados; o arquivo em si não é armazenado.</p>
+      <p class="m-sub">Preenche <b>${esc((f.bring || []).join(', '))}</b> em cada linha dos dados atuais do ${esc(t.name)}, cruzando <b>${esc(f.matchCol)}</b> com a coluna <b>${esc(f.fileKey)}</b> do arquivo (referências como EB123456 e EB 123456 são tratadas como iguais). Só esses valores ficam guardados; o arquivo em si não é armazenado.</p>
       <label class="drop" id="drop">
         <input type="file" id="file-in" accept=".csv,.xlsx,.xls" hidden>
         <strong>Arraste o ${esc(f.name)} aqui</strong><span>ou clique para escolher (.csv)</span>
@@ -1469,7 +1584,7 @@
     if (missing.length === (f.bring || []).length) { box.innerHTML = `<p class="err">Nenhuma das colunas a trazer (${esc((f.bring || []).join(', '))}) está neste arquivo.</p>`; return; }
     const map = new Map();
     sh.rows.forEach(r => {
-      const k = E.normKey(r[ki]); if (!k) return;
+      const k = E.refKey(r[ki]); if (!k) return;
       const cur = map.get(k) || {};
       (f.bring || []).forEach(c => { const i = idx(c); if (i >= 0 && E.isBlank(cur[c]) && !E.isBlank(r[i])) cur[c] = String(r[i]).trim(); });
       map.set(k, cur);
@@ -1540,6 +1655,13 @@
       case 'reload': location.reload(); break;
       case 'tracker': S.tid = el.dataset.id; A.LS.set('razao.tracker', S.tid); history.replaceState(null, '', '#' + S.tid); S.edit = { kind: 'view', id: null }; render(); break;
       case 'mode': setMode(el.dataset.m); break;
+      case 'theme': {
+        const dark = document.documentElement.dataset.theme !== 'dark';
+        if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+        A.LS.set('razao.theme', dark ? 'dark' : 'light');
+        el.outerHTML = themeBtn();
+        break;
+      }
       case 'view-tab': S.vid[t.id] = el.dataset.id; render(); break;
       case 'retry-save': saveNow(); break;
       case 'signout': signOut(); break;
