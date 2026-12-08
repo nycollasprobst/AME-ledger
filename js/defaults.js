@@ -4,7 +4,7 @@ window.makeDefaultConfig = function () {
   const S = window.DEFAULT_SCHEMA;
   const id = () => Math.random().toString(36).slice(2, 9);
   return {
-    schemaVersion: 4,
+    schemaVersion: 5,
     settings: { locale: 'en-US' },
     lists: window.makeDefaultLists(),
     trackers: [
@@ -16,6 +16,7 @@ window.makeDefaultConfig = function () {
         headerRow: 1,
         defaultSource: 'Sheet1',
         ignoreSheets: ['Fusion'],
+        importFilters: [{ col: 'Sales Region', op: 'in', v: ['AME'] }],
         schema: S.ar,
         typeOverrides: {},
         calcColumns: [

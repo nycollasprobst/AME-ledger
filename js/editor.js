@@ -559,6 +559,13 @@
         fld('Linha do cabeçalho', inp('headerRow', t.headerRow, { t: 'number', type: 'num' }), t.id === 'ebs' ? 'O EBs on HOLD sempre vem com as linhas 1 e 2 em branco, por isso o cabeçalho fica na linha 3.' : 'As linhas acima do cabeçalho são ignoradas. Se a linha estiver vazia, o app procura o cabeçalho sozinho.') +
         (srcs.length > 1 ? fld('Aba padrão para tabelas novas', sel('defaultSource', t.defaultSource, srcs.map(s => [s, s]))) : '') +
         fld('Ignorar abas cujo nome começa com', `<input type="text" data-bind="ignoreSheets" data-type="list" data-rerender value="${esc((t.ignoreSheets || []).join('; '))}" placeholder="ex.: Fusion">`, 'Essas abas são descartadas em todo envio. Separe várias com ;'))}
+      ${sec('Filtro na entrada', (() => {
+        t.importFilters = t.importFilters || [];
+        const rawCols = A.columnsOf(t, t.defaultSource || srcs[0]).filter(c => c.kind === 'raw');
+        return `<p class="hint">Só as linhas que atendem a estes filtros são gravadas quando você envia o arquivo; o resto é descartado. Os dados já gravados também passam pelo filtro.</p>` +
+          t.importFilters.map((f, i) => `<div class="crow">${colSel('importFilters.' + i + '.col', f.col, rawCols, { rr: 1 })}<span class="lead">é um destes</span><input type="text" data-bind="importFilters.${i}.v" data-type="list" data-rerender value="${esc((f.v || []).join('; '))}" placeholder="ex.: AME (vários separados por ;)">${del('importFilters', i, 'Remover filtro')}</div>`).join('') +
+          addBtn('importFilters', { col: '', op: 'in', v: [] }, 'Adicionar filtro na entrada');
+      })())}
       ${sec('Colunas conhecidas', srcTables, 'Se uma coluna de números vier como texto (ou o contrário), corrija o tipo aqui. Vale para todas as tabelas.')}
     </div>`;
   }

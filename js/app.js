@@ -79,6 +79,12 @@
       }
       c.schemaVersion = 4;
     }
+    // v5: Weekly AR AME só com Sales Region = AME (filtrado já na entrada)
+    if ((c.schemaVersion || 1) < 5) {
+      const ar = (c.trackers || []).find(t => t.id === 'ar');
+      if (ar && !ar.importFilters) ar.importFilters = [{ col: 'Sales Region', op: 'in', v: ['AME'] }];
+      c.schemaVersion = Math.max(c.schemaVersion || 1, 5);
+    }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });
@@ -95,6 +101,17 @@
     return c;
   }
 
+  /** Filtro na entrada (ex.: Sales Region = AME): linhas fora dele nem são gravadas. */
+  function entryFilter(t, columns) {
+    const fs = (t.importFilters || []).filter(f => f.col && Array.isArray(f.v) && f.v.length);
+    if (!fs.length) return { ok: true, test: null, active: [] };
+    const lc = x => String(x === null || x === undefined ? '' : x).trim().toLowerCase();
+    const idx = fs.map(f => columns.findIndex(c => lc(c) === lc(f.col)));
+    const missing = fs.filter((f, i) => idx[i] < 0).map(f => f.col);
+    if (missing.length) return { ok: false, missing, active: fs };
+    const sets = fs.map(f => new Set(f.v.map(lc)));
+    return { ok: true, active: fs, test: arr => sets.every((st, i) => st.has(lc(arr[idx[i]]))) };
+  }
   function isIgnored(t, name) { return (t.ignoreSheets || []).some(p => p && String(name).toLowerCase().startsWith(String(p).toLowerCase())); }
   function sourcesOf(t) {
     const set = new Set(Object.keys(t.schema || {}));
@@ -139,7 +156,8 @@
     const calcDefs = t.calcColumns.filter(c => c.source === source);
     const mans = t.manualColumns.filter(m => m.source === source);
     const supps = (t.suppFiles || []).filter(f => f.source === source);
-    const sig = [d._v || 0, d._nv || 0, S.listV || 0, JSON.stringify(calcDefs), JSON.stringify(mans), JSON.stringify(supps.map(f => [f.id, f.matchCol, f.bring])), JSON.stringify(t.typeOverrides[source] || {})].join('|');
+    const ef = entryFilter(t, src.columns);
+    const sig = [d._v || 0, d._nv || 0, S.listV || 0, JSON.stringify(t.importFilters || []), JSON.stringify(calcDefs), JSON.stringify(mans), JSON.stringify(supps.map(f => [f.id, f.matchCol, f.bring])), JSON.stringify(t.typeOverrides[source] || {})].join('|');
     const key = t.id + '|' + source;
     const hit = S.cache.get(key);
     if (hit && hit.sig === sig) return hit.rows;
@@ -149,7 +167,8 @@
     const sp = [];
     supps.forEach(f => (f.bring || []).forEach(col => sp.push([suppKey(f, col), f.matchCol, (d.notes || {})[suppKey(f, col)] || {}])));
     const notes = d.notes || {};
-    const rows = src.rows.map(arr => {
+    const base = ef.ok && ef.test ? src.rows.filter(ef.test) : src.rows;
+    const rows = base.map(arr => {
       const o = {};
       for (let i = 0; i < cols.length; i++) o[cols[i]] = E.coerce(arr[i], types[cols[i]]);
       for (const [k, f] of calcs) o[k] = f(o);
@@ -1238,15 +1257,23 @@
       (v.kpis || []).forEach(k => add(k.col)); (v.viewerFilters || []).forEach(add);
     });
     t.calcColumns.forEach(c => { if (c.col) used.add(c.source + '\u0001' + c.col); });
+    // filtro na entrada: aplica antes de mostrar o resumo e de gravar
+    let efErr = '';
+    sheets.forEach(s => {
+      const ef = entryFilter(t, s.columns);
+      s.total = s.rows.length;
+      if (!ef.ok) { efErr += `<p class="err">A aba ${esc(s.source)} não tem a coluna ${esc(ef.missing.join(', '))}, usada no filtro de entrada. Confira o arquivo ou ajuste o filtro em Arquivo e colunas.</p>`; s.blocked = true; return; }
+      if (ef.test) { s.rows = s.rows.filter(ef.test); s.filtered = ef.active.map(f => f.col + ' = ' + f.v.join(' ou ')).join(', '); }
+    });
     const rowsHtml = sheets.map((s, i) => {
       const known = (t.schema[s.source] || {}).columns;
       const missing = known ? known.filter(c => !s.columns.includes(c)) : [];
       const added = known ? s.columns.filter(c => !known.includes(c)) : [];
       const broken = missing.filter(c => used.has(s.source + '\u0001' + c));
       return `<tr>
-        <td><label class="chk"><input type="checkbox" data-sheet="${i}" checked> <b>${esc(s.source)}</b></label></td>
+        <td><label class="chk"><input type="checkbox" data-sheet="${i}"${s.blocked ? ' disabled' : ' checked'}> <b>${esc(s.source)}</b></label></td>
         <td class="num">${esc(s.headerRow)}</td>
-        <td class="num">${nInt(s.rows.length)}</td>
+        <td class="num">${s.filtered ? `<b>${nInt(s.rows.length)}</b> <span class="hint">de ${nInt(s.total)}</span>` : nInt(s.rows.length)}</td>
         <td class="num">${s.columns.length}</td>
         <td>${!known ? '<span class="tag">Aba nova</span>' : (!missing.length && !added.length ? '<span class="tag ok">Colunas iguais</span>' : '')}
             ${missing.length ? `<span class="tag ${broken.length ? 'bad' : 'warn'}" title="${esc(missing.join(', '))}">${missing.length} coluna(s) sumiram${broken.length ? ', usadas em tabelas' : ''}</span>` : ''}
@@ -1255,12 +1282,14 @@
     }).join('');
     box.innerHTML = `
       <table class="grid up-tbl"><thead><tr><th>Aba</th><th class="num">Cabeçalho na linha</th><th class="num">Linhas</th><th class="num">Colunas</th><th>Comparação com o último arquivo</th></tr></thead><tbody>${rowsHtml}</tbody></table>
-      ${ignoredNote}
+      ${ignoredNote}${efErr}
+      ${sheets.some(s => s.filtered) ? `<p class="m-sub">Filtro na entrada: só serão gravadas as linhas com <b>${esc(sheets.find(s => s.filtered).filtered)}</b>. As demais são descartadas.</p>` : ''}
+      ${sheets.some(s => s.filtered && !s.rows.length) ? `<p class="err">Nenhuma linha passou pelo filtro de entrada. Confira se o arquivo é o certo antes de enviar.</p>` : ''}
       <p class="m-sub">Os dados atuais ficam guardados como "envio anterior" e podem ser restaurados. Comentários digitados continuam ligados a cada linha pela coluna-chave.</p>
       <div class="prog" hidden><div></div></div>
       <div class="m-actions"><button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" id="up-go">Enviar e atualizar o tracker</button></div>`;
     $('#up-go').onclick = async () => {
-      const pick = $$('#up-res input[data-sheet]').filter(x => x.checked).map(x => sheets[+x.dataset.sheet]);
+      const pick = $$('#up-res input[data-sheet]').filter(x => x.checked && !x.disabled).map(x => sheets[+x.dataset.sheet]);
       if (!pick.length) return toast('Escolha pelo menos uma aba.', true);
       const btn = $('#up-go'); btn.disabled = true; btn.textContent = 'Enviando…';
       const prog = $('#up-res .prog'); prog.hidden = false;
