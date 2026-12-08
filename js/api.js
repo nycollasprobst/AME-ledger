@@ -172,6 +172,10 @@
       }
       return call('POST', { action: 'archiveNotes', key: this.devKey, id, notes });
     },
+    async notify(msg) {
+      if (this.isLocal) { const box = local.get('outbox') || []; box.push(Object.assign({ at: new Date().toISOString() }, msg)); local.set('outbox', box.slice(-20)); return { ok: true, sentAt: new Date().toISOString(), to: msg.to, cc: msg.cc || [] }; }
+      return call('POST', Object.assign({ action: 'notify', key: this.devKey }, msg));
+    },
     async archiveDelete(tracker, id) {
       if (this.isLocal) { local.set('archive.' + tracker, (local.get('archive.' + tracker) || []).filter(e => e.id !== id)); LS.del(NS + 'archive.data.' + id); return {}; }
       return call('POST', { action: 'archiveDelete', key: this.devKey, id });

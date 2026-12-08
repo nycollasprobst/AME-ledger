@@ -1,0 +1,173 @@
+/* AME Ledger — "report ready" e-mail.
+   After a new file goes in, the developer can tell the reader (e.g. the manager) that the tracker is ready.
+   The message is built here, previewed live and sent by the Apps Script from the owner's account.
+   The Apps Script only accepts company addresses as recipients. */
+(function () {
+  'use strict';
+  const A = window.App, E = window.Engine, API = window.API;
+  const { S, esc, $ } = A;
+
+  const cfgOf = t => (t.notify = t.notify || { to: '', cc: '', note: '' });
+  const splitList = s => String(s || '').split(/[\s,;]+/).map(x => x.trim()).filter(Boolean);
+  const emailRe = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+  const live = t => S.live[t.id] || S.data[t.id];
+  const siteUrl = t => location.origin + location.pathname + '#' + t.id;
+  const longDate = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }); };
+  const shortDate = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
+  const time = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
+  const ptDateTime = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+
+  /** Figures for the message: the headline figures of each published table, in English formatting. */
+  function figures(t) {
+    if (!window.Hist || !window.Hist.summary) return [];
+    let s = [];
+    try { const keep = S.data[t.id]; S.data[t.id] = live(t); s = window.Hist.summary(t); S.data[t.id] = keep; } catch (e) { s = []; }
+    return s.map(x => ({ view: x.view, label: x.label, value: E.format(x.value, x.fmt, 'number', 'en-US') }));
+  }
+
+  // ---------- the e-mail ----------
+  function build(t, o) {
+    const d = live(t), meta = (d && d.meta) || {};
+    const subject = `${t.name} is ready to view (${shortDate(meta.uploadedAt)})`;
+    const font = "font-family:'Segoe UI',Arial,Helvetica,sans-serif;";
+    const figs = o.figs ? figures(t) : [];
+    let figRows = '', lastView = null;
+    figs.forEach(f => {
+      if (f.view !== lastView) {
+        figRows += `<tr><td colspan="2" style="padding:14px 0 6px;${font}font-size:12px;font-weight:700;color:#000000;border-bottom:2px solid #000000;">${esc(f.view)}</td></tr>`;
+        lastView = f.view;
+      }
+      figRows += `<tr><td style="padding:8px 0;${font}font-size:14px;color:#434c54;border-bottom:1px solid #e2e6e9;">${esc(f.label)}</td><td align="right" style="padding:8px 0;${font}font-size:15px;font-weight:700;color:#000000;border-bottom:1px solid #e2e6e9;white-space:nowrap;">${esc(f.value)}</td></tr>`;
+    });
+    const note = String(o.note || '').trim();
+    const sender = o.fromName ? esc(o.fromName) : esc(A.A.email || '');
+    const html =
+      '<!DOCTYPE html><html><body style="margin:0;padding:0;background:#eef1f3;">' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f3;padding:32px 12px;"><tr><td align="center">' +
+      '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:560px;max-width:100%;background:#ffffff;border:1px solid #d5dbe0;">' +
+        `<tr><td style="background:#000000;padding:18px 30px;${font}font-size:17px;font-weight:700;color:#ffffff;letter-spacing:-0.2px;">AME Ledger</td></tr>` +
+        `<tr><td style="padding:30px 30px 6px;${font}color:#000000;">` +
+          `<p style="margin:0 0 4px;font-size:13px;color:#434c54;">${esc(t.cadence || '')}${t.cadence ? ' report' : 'Report'}</p>` +
+          `<p style="margin:0 0 10px;font-size:24px;line-height:30px;font-weight:700;">${esc(t.name)} is ready</p>` +
+          `<p style="margin:0;font-size:15px;line-height:23px;color:#434c54;">The ${esc(t.name)} tracker was updated on <b style="color:#000000;">${esc(longDate(meta.uploadedAt))}</b> at ${esc(time(meta.uploadedAt))} and is ready to view.</p>` +
+        '</td></tr>' +
+        (note ? `<tr><td style="padding:18px 30px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-left:4px solid #000000;background:#f4f6f7;padding:12px 16px;${font}font-size:14px;line-height:21px;color:#000000;">${esc(note).replace(/\n/g, '<br>')}</td></tr></table></td></tr>` : '') +
+        (figRows ? `<tr><td style="padding:12px 30px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${figRows}</table></td></tr>` : '') +
+        `<tr><td style="padding:26px 30px 8px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#000000;"><a href="${esc(siteUrl(t))}" style="display:inline-block;padding:13px 24px;${font}font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">Open ${esc(t.name)}</a></td></tr></table></td></tr>` +
+        `<tr><td style="padding:6px 30px 26px;${font}font-size:13px;line-height:20px;color:#6b747c;">Sign in with your company e-mail. A one-time code is sent to your inbox.</td></tr>` +
+        `<tr><td style="border-top:1px solid #e2e6e9;padding:16px 30px;${font}font-size:12px;line-height:18px;color:#6b747c;">Sent by ${sender} from AME Ledger. Reply to this e-mail to reach them.</td></tr>` +
+      '</table></td></tr></table></body></html>';
+    const text = [
+      `${t.name} is ready`, '',
+      `The ${t.name} tracker was updated on ${longDate(meta.uploadedAt)} at ${time(meta.uploadedAt)} and is ready to view.`,
+      note ? '\n' + note : '',
+      figs.length ? '\n' + figs.map(f => `${f.view}: ${f.label}: ${f.value}`).join('\n') : '',
+      '', `Open ${t.name}: ${siteUrl(t)}`, '', `Sent by ${o.fromName || A.A.email || ''} from AME Ledger.`
+    ].join('\n');
+    return { subject, html, text };
+  }
+
+  // ---------- the box under the tracker title (Developer only) ----------
+  function needsNotice(t) {
+    const d = live(t), n = cfgOf(t);
+    if (!d || !d.meta || !d.meta.uploadedAt || !(d.sources || []).length) return false;
+    return !n.last || n.last.uploadedAt !== d.meta.uploadedAt;
+  }
+  function box(t) {
+    if (!A.isDev() || S.snap[t.id]) return '';
+    const d = live(t), n = cfgOf(t);
+    if (!d || !d.meta) return '';
+    if (needsNotice(t)) {
+      return `
+      <div class="upd ntf" role="status">
+        <svg class="ntf-ic" viewBox="0 0 24 18" aria-hidden="true"><rect x="1" y="1" width="22" height="16" rx="1.5"/><path d="M2 2.5l10 7.5 10-7.5"/></svg>
+        <div class="upd-t">
+          <strong>${esc(t.name)} atualizado ${esc(ptDateTime(d.meta.uploadedAt))}. Avisar por e-mail que está pronto?</strong>
+          <span>${n.to ? `O aviso vai para ${esc(splitList(n.to).join(', '))}${n.cc ? ', com cópia para ' + esc(splitList(n.cc).join(', ')) : ''}. Você vê o e-mail antes de enviar.` : 'Escolha quem recebe e veja o e-mail antes de enviar.'}</span>
+        </div>
+        <button class="btn ghost sm" data-act="ntf-skip">Agora não</button>
+        <button class="btn primary sm" data-act="ntf-open">Preparar e-mail</button>
+      </div>`;
+    }
+    if (n.last && n.last.sentAt) {
+      return `<p class="ntf-done">Aviso enviado ${esc(ptDateTime(n.last.sentAt))} para ${esc((n.last.to || []).join(', '))}. <button class="link" data-act="ntf-open">Enviar de novo</button></p>`;
+    }
+    return '';
+  }
+
+  // ---------- the composer ----------
+  function open(t) {
+    const n = cfgOf(t);
+    const d = live(t);
+    if (!d || !d.meta) return A.toast('Envie o arquivo do ' + t.name + ' antes de avisar.', true);
+    A.modal(`
+      <div class="m-head"><h2>Avisar que o ${esc(t.name)} está pronto</h2><button class="x" data-act="modal-close" aria-label="Fechar">×</button></div>
+      <div class="ntf-grid">
+        <div class="ntf-form">
+          <label class="fld"><span class="fl">Para</span><input type="text" id="ntf-to" value="${esc(n.to || '')}" placeholder="nome@orange.com" autocomplete="off"></label>
+          ${!n.to && A.A.email ? `<button class="link sm" data-act="ntf-me">Usar o meu e-mail (${esc(A.A.email)}) para testar</button>` : ''}
+          <label class="fld"><span class="fl">Cópia (opcional)</span><input type="text" id="ntf-cc" value="${esc(n.cc || '')}" placeholder="separe vários com vírgula"></label>
+          <label class="fld"><span class="fl">Seu nome (aparece no rodapé do e-mail)</span><input type="text" id="ntf-from" value="${esc(n.fromName || '')}" placeholder="${esc(A.A.email || 'Nycollas')}"></label>
+          <label class="fld"><span class="fl">Recado (opcional, em inglês)</span><textarea id="ntf-note" rows="4" placeholder="Hi, this week's report is up. The main change is…">${esc(n.note || '')}</textarea></label>
+          <label class="chk"><input type="checkbox" id="ntf-figs" ${n.figs === false ? '' : 'checked'}> <span>Incluir os números principais de cada tabela</span></label>
+          <label class="chk"><input type="checkbox" id="ntf-keep" checked> <span>Lembrar destinatários, nome e recado para a próxima vez</span></label>
+          <p class="hint">Sai da conta que roda o Apps Script, com o nome AME Ledger. Se a pessoa responder, a resposta vai para ${esc(A.A.email || 'você')}. Só endereços @orange.com podem receber.</p>
+          <p class="err" id="ntf-err" hidden></p>
+        </div>
+        <div class="ntf-prev">
+          <p class="ntf-subj"><span>Assunto</span><b id="ntf-subject"></b></p>
+          <iframe id="ntf-frame" title="Prévia do e-mail" sandbox=""></iframe>
+        </div>
+      </div>
+      <div class="m-actions"><button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" id="ntf-send">Enviar e-mail</button></div>`, { wide: true });
+    const read = () => ({ to: splitList($('#ntf-to').value), cc: splitList($('#ntf-cc').value), note: $('#ntf-note').value, figs: $('#ntf-figs').checked, fromName: $('#ntf-from').value.trim() });
+    const paint = () => {
+      const o = read(), m = build(t, o);
+      $('#ntf-subject').textContent = m.subject;
+      $('#ntf-frame').srcdoc = m.html;
+    };
+    paint();
+    let tm = null;
+    ['#ntf-note', '#ntf-from'].forEach(s => $(s).addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(paint, 250); }));
+    $('#ntf-figs').addEventListener('change', paint);
+    const me = $('[data-act=ntf-me]');
+    if (me) me.addEventListener('click', e => { e.preventDefault(); $('#ntf-to').value = A.A.email; me.remove(); });
+    $('#ntf-send').onclick = async () => {
+      const o = read(), err = $('#ntf-err');
+      const bad = o.to.concat(o.cc).filter(x => !emailRe.test(x));
+      err.hidden = true;
+      if (!o.to.length) { err.hidden = false; err.textContent = 'Coloque pelo menos um destinatário.'; return $('#ntf-to').focus(); }
+      if (bad.length) { err.hidden = false; err.textContent = 'Endereço inválido: ' + bad.join(', '); return; }
+      const m = build(t, o);
+      const btn = $('#ntf-send'); btn.disabled = true; btn.textContent = 'Enviando…';
+      try {
+        const r = await API.notify({ to: o.to, cc: o.cc, subject: m.subject, html: m.html, text: m.text, fromName: 'AME Ledger' });
+        if ($('#ntf-keep').checked) { n.to = o.to.join(', '); n.cc = o.cc.join(', '); n.note = o.note; n.fromName = o.fromName; n.figs = o.figs; }
+        n.last = { uploadedAt: live(t).meta.uploadedAt, sentAt: r.sentAt || new Date().toISOString(), to: o.to, cc: o.cc };
+        A.dirty({ now: true });
+        A.closeModal();
+        A.toast('E-mail enviado para ' + o.to.join(', ') + '.');
+        A.render();
+      } catch (e) {
+        btn.disabled = false; btn.textContent = 'Tentar de novo';
+        err.hidden = false;
+        err.textContent = /Unknown action/i.test(e.message) ? 'O Apps Script ainda não tem esta função. Cole o Code.gs novo e implante uma nova versão.' : 'Não consegui enviar: ' + e.message;
+      }
+    };
+  }
+
+  function click(act, el) {
+    const t = A.T();
+    if (!t) return false;
+    if (act === 'ntf-open') { open(t); return true; }
+    if (act === 'ntf-skip') {
+      const n = cfgOf(t), d = live(t);
+      n.last = { uploadedAt: d.meta.uploadedAt, skipped: true };
+      A.dirty(); A.render();
+      return true;
+    }
+    return false;
+  }
+
+  window.Notify = { box, open, click, build };
+})();

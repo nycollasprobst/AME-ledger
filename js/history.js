@@ -377,5 +377,5 @@
     const t = A.T(); S.hist[t.id].metric = e.target.value; render(t);
   });
 
-  window.Hist = { render, banner, afterUpload, backfill, restoreAll, click, pack, unpack, ensureCurrent };
+  window.Hist = { render, banner, afterUpload, backfill, restoreAll, click, pack, unpack, ensureCurrent, summary: computeSummary };
 })();

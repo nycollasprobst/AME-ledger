@@ -576,6 +576,11 @@
       <div class="ed-head"><h2>Ajustes</h2></div>
       <div data-obj="tracker">${sec('Este tracker',
         fld('Nome (em inglês, aparece para o leitor)', inp('name', t.name, { nav: 1 })) + fld('Dia de atualização', sel('updateDay', t.updateDay === undefined ? '' : t.updateDay, [['', 'Sem lembrete']].concat(['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].map((d, i) => [i, d])), { type: 'day' }), 'Nesse dia, até o arquivo novo ser enviado, os leitores veem um aviso de que a atualização ainda não entrou.') + fld('Texto da frequência (em inglês, aparece para o leitor)', inp('cadence', t.cadence, { nav: 1, ph: 'Every Monday' })) + fld('Subtítulo (em inglês, aparece para o leitor)', inp('blurb', t.blurb)))}</div>
+      <div data-obj="tracker">${sec('Aviso por e-mail',
+        fld('Para', inp('notify.to', (t.notify || {}).to, { ph: 'nome@orange.com' }), 'Quem recebe o aviso de que o ' + t.name + ' está pronto. Separe vários com vírgula. Só endereços @orange.com.') +
+        fld('Cópia', inp('notify.cc', (t.notify || {}).cc, { ph: 'opcional' })) +
+        `<div class="addrow"><button class="btn ghost" data-act="ntf-open">Ver e enviar o aviso agora</button></div>`,
+        'Depois de cada arquivo novo, aparece no modo Developer uma caixa para enviar o aviso. Você vê o e-mail antes de mandar.')}</div>
       <div data-obj="settings">${sec('Formato dos números e datas', fld('Padrão', sel('locale', S.cfg.settings.locale, [['pt-BR', 'Brasil (1.234,56 e 08/12/2026)'], ['en-US', 'EUA (1,234.56 e 12/08/2026)'], ['en-GB', 'Reino Unido (1,234.56 e 08/12/2026)']], { rr: 1 })))}</div>
       ${sec('Cópia de segurança da configuração',
         `<p class="hint">Todas as tabelas, filtros e colunas dos dois trackers num texto só. O Apps Script já guarda as últimas 50 versões na aba _history; isto é uma cópia extra.</p>

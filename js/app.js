@@ -108,6 +108,7 @@
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });
       t.schema = t.schema || {}; t.typeOverrides = t.typeOverrides || {};
+      t.notify = t.notify || { to: '', cc: '', note: '' };
       if (!t.headerRow) t.headerRow = t.id === 'ebs' ? 3 : 1;
       if (!t.ignoreSheets) t.ignoreSheets = t.id === 'ar' ? ['Fusion'] : [];
       if (t.updateDay === undefined) t.updateDay = t.id === 'ar' ? 1 : t.id === 'ebs' ? 5 : '';
@@ -620,10 +621,11 @@
         <div class="t-meta">
           ${S.mode !== 'dev' && window.Hist ? `<div class="t-nav" role="group" aria-label="Show"><button data-act="page" data-p="latest" class="${S.page[t.id] !== 'history' && !S.snap[t.id] ? 'on' : ''}">Latest</button><button data-act="page" data-p="history" class="${S.page[t.id] === 'history' || S.snap[t.id] ? 'on' : ''}">History</button></div>` : ''}
           <p class="t-when">${meta}</p>
-          ${isDev() ? `<button class="btn primary" data-act="upload">Enviar arquivo do ${esc(t.name)}</button>` + (t.suppFiles || []).map(f => `<button class="btn ghost" data-act="supp" data-id="${esc(f.id)}">Enviar ${esc(f.name)}</button>`).join('') : ''}
+          ${isDev() ? `<button class="btn primary" data-act="upload">Enviar arquivo do ${esc(t.name)}</button><button class="btn ghost" data-act="ntf-open">Avisar por e-mail</button>` + (t.suppFiles || []).map(f => `<button class="btn ghost" data-act="supp" data-id="${esc(f.id)}">Enviar ${esc(f.name)}</button>`).join('') : ''}
         </div>
       </section>
       ${S.snap[t.id] && window.Hist ? window.Hist.banner(t) : updateBanner(t)}
+      ${window.Notify ? window.Notify.box(t) : ''}
       ${listNotice(t)}`;
   }
 
@@ -1696,6 +1698,7 @@
       case 'qf-clear': if (v) { (S.ui.qf[v.id] || {})[el.dataset.col] = []; refreshView(t, v, true); } break;
       default:
         if (window.Hist && window.Hist.click(act, el, e)) break;
+        if (window.Notify && window.Notify.click(act, el, e)) break;
         if (window.Editor) window.Editor.click(act, el, e);
     }
   });
