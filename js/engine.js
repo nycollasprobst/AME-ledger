@@ -495,7 +495,7 @@
       case 'eura': return nf(locale, { style: 'currency', currency: 'EUR', currencySign: 'accounting' }).format(n);
       case 'brl': return nf(locale, { style: 'currency', currency: 'BRL' }).format(n);
       case 'compact': return nf(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(n);
-      case 'pct': return nf(locale, { style: 'percent', maximumFractionDigits: 1 }).format(n / 100);
+      case 'pct': return nf(locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n / 100);
     }
     return String(v);
   }

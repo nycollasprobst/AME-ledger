@@ -113,7 +113,7 @@
   // modo do editor: 'excel' (tabela dinâmica, arrastar campos) ou 'detail' (todas as opções)
   S.ui.edMode = A.A.LS.get('razao.edmode') || 'excel';
   function modeSwitch() {
-    return `<div class="ed-top"><button class="btn ghost sm" data-act="undo" title="Desfazer a última alteração (Ctrl+Z)"${undoStack && undoStack.length ? '' : ' disabled'}>↶ Desfazer</button></div><div class="ed-mode" role="group" aria-label="Modo do editor">
+    return `<div class="ed-top"><button class="btn ghost sm" data-act="undo" title="Desfazer a última alteração (Ctrl+Z)"${undoStack.length ? '' : ' disabled'}>↶ Desfazer</button><button class="btn ghost sm" data-act="redo" title="Refazer (Ctrl+Y)"${redoStack.length ? '' : ' disabled'}>↷ Refazer</button></div><div class="ed-mode" role="group" aria-label="Modo do editor">
       <button data-act="ed-mode" data-m="excel" class="${S.ui.edMode === 'excel' ? 'on' : ''}">Estilo Excel</button>
       <button data-act="ed-mode" data-m="detail" class="${S.ui.edMode === 'detail' ? 'on' : ''}">Outras opções</button></div>`;
   }
@@ -309,7 +309,7 @@
       p.colDim = item.key; p.rows = p.rows.filter(k => k !== item.key);
     }
     else if (z === 'values') p.measures.splice(pos(p.measures), 0, item.m || { agg: c.type === 'number' ? 'sum' : 'count', col: item.key, label: '', fmt: 'auto' });
-    else v.filters.splice(pos(v.filters), 0, item.f || { col: item.key, op: 'in', v: [] });
+    else v.filters.splice(pos(v.filters), 0, item.f || (c.type === 'number' ? { col: item.key, op: 'gt', v: '' } : { col: item.key, op: 'in', v: [] }));
   }
   function afterChange(t) { rerenderEditor(t); rerenderNav(t); refreshPreview(t); A.dirty(); }
 
@@ -381,6 +381,7 @@
     if (z === 'values') {
       const m = v.pivot.measures[i];
       extra = `<div class="xp-h">Resumir valores por</div>` + Object.entries(AGG_SHORT).map(([a, l]) => `<button data-x="agg" data-agg="${a}" class="${m.agg === a ? 'on' : ''}">${l.replace(' de', '')}</button>`).join('') +
+        `<div class="xp-h">Mostrar valores como</div><select data-x="show">${[['', 'Valor normal'], ['pctGrand', '% do total geral'], ['pctRow', '% do total da linha'], ['pctCol', '% do total da coluna']].map(([k, l]) => `<option value="${k}"${(m.show || '') === k ? ' selected' : ''}>${l}</option>`).join('')}</select>` +
         `<div class="xp-h">Formato do número</div><select data-x="fmt">${fmtOpts('number').map(([k, l]) => `<option value="${k}"${(m.fmt || 'auto') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
          <div class="xp-h">Nome na tabela</div><input type="text" data-x="label" value="${esc(m.label || '')}" placeholder="${esc(chipLabel(v, 'values', { key: m.col, m }, new Map(A.columnsOf(t, v.source).map(c => [c.key, c]))))}">`;
     }
@@ -421,6 +422,7 @@
     pop.addEventListener('change', e => {
       const el = e.target;
       if (el.dataset.x === 'fmt') { v.pivot.measures[i].fmt = el.value; refreshPreview(t); A.dirty(); }
+      if (el.dataset.x === 'show') { if (el.value) v.pivot.measures[i].show = el.value; else delete v.pivot.measures[i].show; refreshPreview(t); rerenderEditor(t); A.dirty(); }
       if (el.dataset.x === 'apos') { v.pivot.attrs[i].pos = el.value; refreshPreview(t); A.dirty(); }
       if (el.dataset.x === 'afmt') { v.pivot.attrs[i].fmt = el.value; refreshPreview(t); A.dirty(); }
       if (el.dataset.x === 'cfmt') { v.columns[i].fmt = el.value; refreshPreview(t); A.dirty(); }
@@ -438,7 +440,26 @@
   function filterPop(t, v, i, anchor) {
     const f = v.filters[i];
     if (f.op !== 'in' && f.op !== 'nin') {
-      popAt(anchor, `<div class="xp"><p class="hint">Este filtro usa a condição "${esc(E.OP_LABEL_PT[f.op] || f.op)}". Ajuste em "Outras opções", ou remova e arraste o campo de novo para escolher valores da lista.</p></div>`);
+      // filtro por condição (maior que, entre, contém…), direto aqui
+      const ty = (A.columnsOf(t, v.source).find(c => c.key === f.col) || {}).type || 'text';
+      const ops = ty === 'number' ? ['gt', 'gte', 'lt', 'lte', 'between', 'eq', 'neq', 'empty', 'nempty'] : ty === 'date' ? ['gte', 'lte', 'between', 'eq', 'empty', 'nempty'] : ['contains', 'ncontains', 'starts', 'eq', 'neq', 'empty', 'nempty'];
+      const it = ty === 'number' ? 'number' : ty === 'date' ? 'date' : 'text';
+      const pop = popAt(anchor, `<div class="xp xp-cond">
+        <div class="xp-h">Mostrar linhas em que ${esc((A.columnsOf(t, v.source).find(c => c.key === f.col) || {}).label || f.col)}</div>
+        <select data-x="op">${ops.map(o => `<option value="${o}"${f.op === o ? ' selected' : ''}>${esc(E.OP_LABEL_PT[o] || o)}</option>`).join('')}</select>
+        <input type="${it}" data-x="v" value="${esc(f.v == null ? '' : f.v)}" placeholder="valor">
+        <input type="${it}" data-x="v2" value="${esc(f.v2 == null ? '' : f.v2)}" placeholder="até"${f.op === 'between' ? '' : ' hidden'}>
+        <div class="hf-actions"><button class="btn ghost sm" data-x="clear">Remover filtro</button><button class="btn primary sm" data-x="ok">OK</button></div></div>`);
+      const opSel = pop.querySelector('[data-x=op]'), v1 = pop.querySelector('[data-x=v]'), v2 = pop.querySelector('[data-x=v2]');
+      const sync = () => { v2.hidden = opSel.value !== 'between'; v1.hidden = ['empty', 'nempty'].includes(opSel.value); };
+      opSel.onchange = sync; sync();
+      setTimeout(() => v1.focus(), 0);
+      const ok = () => { f.op = opSel.value; f.v = v1.value; if (f.op === 'between') f.v2 = v2.value; else delete f.v2; closePop(); afterChange(t); };
+      pop.addEventListener('keydown', e => { if (e.key === 'Enter') ok(); });
+      pop.addEventListener('click', e => {
+        const b = e.target.closest('button[data-x]'); if (!b) return;
+        if (b.dataset.x === 'clear') { v.filters.splice(i, 1); closePop(); afterChange(t); } else ok();
+      });
       return;
     }
     const rows = A.rowsOf(t, v.source);
@@ -819,8 +840,12 @@
 
   // ================= navegação e prévia =================
   function nav(t) {
+    if (navMin()) {
+      const cur = S.edit.kind === 'view' ? (curView(t) || {}).name : '';
+      return `<button class="nav-bar" data-act="nav-min" title="Mostrar o menu" aria-label="Mostrar o menu"><span class="nav-bar-ic" aria-hidden="true">›</span><span class="nav-bar-t">Menu${cur ? ': ' + esc(cur) : ''}</span></button>`;
+    }
     const on = (k, id) => S.edit.kind === k && (!id || S.edit.id === id) ? ' on' : '';
-    return `
+    return `<button class="nav-hide" data-act="nav-min" title="Recolher o menu para ganhar espaço">‹ Recolher menu</button>
       <div class="nav-sec"><h3>Tabelas</h3>
         <ol class="nav-list">${t.views.map((v, i) => `<li class="${on('view', v.id)}">
           <button class="nl" data-act="ed" data-kind="view" data-id="${esc(v.id)}"><span class="nl-t">${esc(v.name || 'Sem nome')}</span><span class="nl-m">${v.type === 'pivot' ? 'Resumo' : v.type === 'charts' ? 'Gráficos' : 'Lista'}${v.published ? '' : '<span class="tag">Rascunho</span>'}</span></button>
@@ -889,7 +914,7 @@
     main.innerHTML = `
       <div class="page dev-page">
         ${A.trackerHead(t)}
-        <div class="dev${S.edit.kind === 'list' ? ' wide-ed' : ''}">
+        <div class="dev${S.edit.kind === 'list' ? ' wide-ed' : ''}${navMin() ? ' nav-min' : ''}">
           <aside class="dev-nav" id="dev-nav">${nav(t)}</aside>
           <section class="dev-ed" id="dev-ed">${editorHtml(t)}</section>
           <section class="dev-pv" id="dev-pv">${previewHtml(t)}</section>
@@ -915,6 +940,7 @@
     const st = ed.scrollTop; ed.innerHTML = editorHtml(t); ed.scrollTop = st;
   }
   function rerenderNav(t) { const n = $('#dev-nav'); if (n) n.innerHTML = nav(t); }
+  function navMin() { if (S.ui.navMin === undefined) S.ui.navMin = A.A.LS.get('razao.navmin') === '1'; return S.ui.navMin; }
   let pvT;
   function refreshPreview(t, now) {
     clearTimeout(pvT);
@@ -1038,6 +1064,8 @@
     switch (act) {
       case 'ed': S.edit = { kind: el.dataset.kind, id: el.dataset.id || null }; if (S.edit.kind === 'access') ACC = null; render(t); break;
       case 'undo': undo(); break;
+      case 'redo': redo(); break;
+      case 'nav-min': S.ui.navMin = !navMin(); A.A.LS.set('razao.navmin', S.ui.navMin ? '1' : ''); render(t); break;
       case 'ed-mode': S.ui.edMode = el.dataset.m; A.A.LS.set('razao.edmode', S.ui.edMode); rerenderEditor(t); break;
       case 'to-pivot': {
         const v = curView(t); v.type = 'pivot';
@@ -1191,7 +1219,7 @@
 
   // ================= desfazer (Ctrl+Z) =================
   // Guarda uma cópia da configuração antes de cada alteração feita no modo Developer.
-  const undoStack = [];
+  const undoStack = [], redoStack = [];
   let lastCfg = null, lastPush = 0;
   const rawDirty = A.dirty;
   A.dirty = function (o) {
@@ -1200,28 +1228,40 @@
       if (lastCfg !== null && cur !== lastCfg) {
         const now = Date.now();
         if (now - lastPush > 900) { undoStack.push(lastCfg); if (undoStack.length > 60) undoStack.shift(); }
-        lastPush = now;
+        lastPush = now; redoStack.length = 0;
       }
       lastCfg = cur;
     }
     const b = $('[data-act=undo]'); if (b) b.disabled = !undoStack.length;
+    const r = $('[data-act=redo]'); if (r) r.disabled = !redoStack.length;
     return rawDirty.call(A, o);
   };
   function primeUndo() { if (lastCfg === null && S.cfg) lastCfg = JSON.stringify(S.cfg); }
-  function undo() {
-    if (!undoStack.length) return A.toast('Nada para desfazer.');
-    const prev = undoStack.pop();
-    S.cfg = JSON.parse(prev); lastCfg = prev; lastPush = 0;
+  function restoreCfg(json) {
+    S.cfg = JSON.parse(json); lastCfg = json; lastPush = 0;
     S.listV = (S.listV || 0) + 1;
     rawDirty.call(A);
     A.render();
+  }
+  function undo() {
+    if (!undoStack.length) return A.toast('Nada para desfazer.');
+    redoStack.push(JSON.stringify(S.cfg));
+    restoreCfg(undoStack.pop());
     A.toast('Alteração desfeita.');
   }
+  function redo() {
+    if (!redoStack.length) return A.toast('Nada para refazer.');
+    undoStack.push(JSON.stringify(S.cfg));
+    restoreCfg(redoStack.pop());
+    A.toast('Alteração refeita.');
+  }
   document.addEventListener('keydown', e => {
-    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.shiftKey) return;
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase(), isRedo = k === 'y' || (k === 'z' && e.shiftKey), isUndo = k === 'z' && !e.shiftKey;
+    if (!isUndo && !isRedo) return;
     if (!A.isDev() || $('.modal-bg, .modal')) return;
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
-    e.preventDefault(); undo();
+    e.preventDefault(); if (isRedo) redo(); else undo();
   });
 
   window.Editor = { render, click, undo, primeUndo, _: { curView, refreshPreview, rerenderEditor, rerenderNav, fmtOpts, TONES, afterChange: t => afterChange(t) } };

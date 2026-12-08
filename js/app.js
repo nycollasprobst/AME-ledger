@@ -916,7 +916,7 @@
       totalLabel: p.totalLabel || 'Total',
       totalRow: p.totalRow || 'all',
       mFmt: m => m.fmt && m.fmt !== 'auto' ? m.fmt : defFmt(typeOf(m.col), m.agg),
-      mLabel: m => m.label || (m.agg === 'count' ? 'Rows' : E.AGG_LABEL[m.agg] + ' of ' + labelOf(meta, m.col)),
+      mLabel: m => m.label || ((m.agg === 'count' ? 'Rows' : E.AGG_LABEL[m.agg] + ' of ' + labelOf(meta, m.col)) + ({ pctGrand: ' (% of grand total)', pctRow: ' (% of row)', pctCol: ' (% of column)' }[m.show] || '')),
       attrText: (n, a) => { const x = attrVal(n.rows, a.col); return fv(x, a.fmt && a.fmt !== 'auto' ? a.fmt : (typeOf(a.col) === 'number' ? 'int' : 'auto'), typeOf(a.col)); },
       attrNum: a => typeOf(a.col) === 'number',
       attrCtr: a => typeOf(a.col) === 'number' || typeOf(a.col) === 'date',
@@ -929,6 +929,13 @@
         }
         return '';
       }
+    };
+    /** "Mostrar valores como" (como no Excel): % do total geral, da linha ou da coluna. */
+    spec.disp = (n, mi, ck, val) => {
+      const m = ms[mi];
+      if (!m || !m.show) return { v: val, fmt: spec.mFmt(m) };
+      const base = m.show === 'pctGrand' ? res.total[mi + '|*'] : m.show === 'pctRow' ? (n.cells || {})[mi + '|*'] : res.total[mi + '|' + ck];
+      return { v: base && typeof val === 'number' ? val / base * 100 : null, fmt: 'pct' };
     };
     spec.valHead = ck => ck === '*' ? spec.totalLabel : ((p.colLabels || {})[ck] || ck);
     return spec;
@@ -974,7 +981,8 @@
       }
       const tone = isTotal ? '' : sp.tone(val, ck); // a linha de total nunca é pintada
       const neg = typeof val === 'number' && val < 0;
-      return `<td class="num${neg ? ' neg' : ''}${ck === '*' && res.colDim ? ' tot' : ''}${style ? ' heat' : ''}${tone ? ' tone-' + tone : ''}"${style}><button class="drill" data-act="drill" data-i="${idx}" data-c="${esc(ck)}">${esc(fv(val, sp.mFmt(m), 'number'))}</button></td>`;
+      const d = sp.disp(n, mi, ck, val);
+      return `<td class="num${neg ? ' neg' : ''}${ck === '*' && res.colDim ? ' tot' : ''}${style ? ' heat' : ''}${tone ? ' tone-' + tone : ''}"${style}><button class="drill" data-act="drill" data-i="${idx}" data-c="${esc(ck)}">${esc(fv(d.v, d.fmt, 'number'))}</button></td>`;
     };
     const valueCells = (n, idx, isTotal) => { const tds = []; colKeys.forEach(ck => ms.forEach((m, mi) => tds.push(cell(n, idx, mi, ck, isTotal)))); return tds.join(''); };
 
@@ -1204,7 +1212,8 @@
     const cellsOf = (n, isTotal) => { const cs = []; colKeys.forEach(ck => ms.forEach((m, mi) => {
       const val = n.cells[mi + '|' + ck];
       const empty = (!n.cells['#|' + ck] && m.agg !== 'count') || (isTotal && sp.totalRow === 'grand' && ck !== '*');
-      cs.push(empty ? { raw: '', text: '', num: true } : { raw: val, text: fv(val, sp.mFmt(m), 'number'), num: true, fmt: sp.mFmt(m), tone: isTotal ? '' : sp.tone(val, ck), bold: ck === '*' });
+      const dd = empty ? null : sp.disp(n, mi, ck, val);
+      cs.push(empty ? { raw: '', text: '', num: true } : { raw: dd.v, text: fv(dd.v, dd.fmt, 'number'), num: true, fmt: dd.fmt, tone: isTotal ? '' : sp.tone(val, ck), bold: ck === '*' });
     })); return cs; };
     const out = [];
     let headers;
