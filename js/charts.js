@@ -92,7 +92,7 @@
         </section>
         <section class="ch-p wide" data-p="cust">
           <header><div><h3>Balance by customer</h3><p class="ch-sub">The largest balances first. Click a customer to see its open items.</p></div>
-            ${sw('cust', s.cust, [['bars', 'Bars'], ['stack', 'By aging'], ['tree', 'Treemap'], ['cum', 'Concentration'], ['table', 'Table']])}</header>
+            ${sw('cust', s.cust, [['bars', 'Bars'], ['donut', 'Donut'], ['tree', 'Treemap'], ['cum', 'Concentration'], ['table', 'Table']])}</header>
           <div class="ch-tools"><label class="ch-n">Show <select data-act="ch-n">${[10, 15, 25, 40].map(n => `<option value="${n}"${s.custN === n ? ' selected' : ''}>top ${n}</option>`).join('')}</select></label></div>
           <div class="ch-body"></div>
         </section>
@@ -210,12 +210,41 @@
   function drawCust(D, W, s, t, v) {
     const N = s.custN, cs = D.custs;
     if (!cs.length) return `<p class="ch-empty">No balance for the aging periods in view.</p>`;
+    if (s.cust === 'stack') s.cust = 'donut';
     if (s.cust === 'table') return table(['Customer', 'Customer name', 'Balance', 'Over 90 days', 'Share'], cs.slice(0, N).map(x => [x.key, x.name, money(x.total, D.fmt), money(x.over, D.fmt), pct(D.selTotal ? x.total / D.selTotal : 0)]));
     if (s.cust === 'cum') return drawCum(D, W);
     if (s.cust === 'tree') return drawTree(D, W, N);
+    if (s.cust === 'donut') return drawCustDonut(D, W);
     const top = cs.slice(0, N);
-    const stacked = s.cust === 'stack';
+    const stacked = false;
     return hbars(D, W, top.map(x => ({ key: x.key, label: x.name, sub: x.key, total: x.total, by: x.by, tip: `${x.name}|${money(x.total, D.fmt)}|${x.over ? 'Over 90 days: ' + money(x.over, D.fmt) : 'Nothing over 90 days'}${x.owner ? '|Owner: ' + x.owner : ''}` })), stacked, 'ch-cust', 'Balance by customer');
+  }
+
+  /** Donut of the largest customers: 7 slices with their own color, everyone else in "Other". */
+  function drawCustDonut(D, W) {
+    const pos = D.custs.filter(x => x.total > 0);
+    if (!pos.length) return `<p class="ch-empty">No positive balance in view.</p>`;
+    const top = pos.slice(0, 7), topSum = top.reduce((a, x) => a + x.total, 0);
+    const other = D.selTotal - topSum, nOther = D.custs.length - top.length;
+    const items = top.map((x, i) => ({ key: x.key, label: x.name, v: x.total, color: `var(--cat${i + 1})` }));
+    if (other > 0 && nOther > 0) items.push({ key: '', label: `${nOther} other customer${nOther > 1 ? 's' : ''}`, v: other, color: 'var(--ag-none)', other: true });
+    const sum = items.reduce((a, x) => a + x.v, 0), base = D.selTotal || sum;
+    const R = Math.min(130, Math.max(90, W * 0.16)), r = R * 0.62, cx = R + 4, cy = R + 4, H = 2 * R + 8;
+    let a0 = -Math.PI / 2, arcs = '';
+    const gap = items.length > 1 ? 2 / R : 0;
+    items.forEach(x => {
+      const ang = x.v / sum * Math.PI * 2, s0 = a0 + gap / 2, s1 = a0 + ang - gap / 2;
+      a0 += ang;
+      if (s1 <= s0) return;
+      const large = s1 - s0 > Math.PI ? 1 : 0;
+      const p = (rad, an) => `${(cx + rad * Math.cos(an)).toFixed(2)},${(cy + rad * Math.sin(an)).toFixed(2)}`;
+      arcs += `<path class="ch-mk${x.other ? ' other' : ''}" d="M${p(R, s0)}A${R},${R} 0 ${large} 1 ${p(R, s1)}L${p(r, s1)}A${r},${r} 0 ${large} 0 ${p(r, s0)}Z" style="fill:${x.color}" ${x.other ? '' : `data-act="ch-cust" data-k="${esc(x.key)}"`} data-tip="${esc(x.label)}|${esc(money(x.v, D.fmt))}|${esc(pct(x.v / base))} of the balance in view${x.other ? '' : '|Click to see the open items'}"></path>`;
+    });
+    const center = `${tx(cx, cy - 4, short(D.selTotal, D.fmt), 'ch-dn-v', 'middle')}${tx(cx, cy + 14, 'balance in view', 'ch-dn-l', 'middle')}`;
+    const lg = `<ul class="ch-dleg wide">${items.map(x => `<li${x.other ? '' : ` data-act="ch-cust" data-k="${esc(x.key)}" class="clk"`}><i style="background:${x.color}"></i><span title="${esc(x.label)}">${esc(x.label)}</span><b>${esc(short(x.v, D.fmt))}</b><em>${esc(pct(x.v / base))}</em></li>`).join('')}</ul>`;
+    const credits = D.custs.filter(x => x.total < 0);
+    return `<div class="ch-donut">${svgOpen(2 * R + 8, H, 'Share of the balance by customer')}${arcs}${center}</svg>${lg}</div>` +
+      `<p class="ch-note">The 7 largest customers have their own color; everyone else is grouped in "Other"${credits.length ? `, already net of ${credits.length} customer${credits.length > 1 ? 's' : ''} with credits` : ''}. Percentages are of the balance in view.</p>`;
   }
 
   /** Horizontal bars, optionally stacked by aging. Negative values go left of zero. */
@@ -415,7 +444,7 @@
     const w = sel => { const b = box.querySelector(`[data-p="${sel}"] .ch-body`); return Math.max(260, Math.floor(b.clientWidth)); };
     box.querySelector('[data-p="aging"] .ch-body').innerHTML = drawAging(D, w('aging'), s);
     box.querySelector('[data-p="cust"] .ch-body').innerHTML = drawCust(D, w('cust'), s, t, v);
-    box.querySelector('[data-p="cust"] .ch-tools').hidden = s.cust === 'cum';
+    box.querySelector('[data-p="cust"] .ch-tools').hidden = s.cust === 'cum' || s.cust === 'donut';
     paintTrend(t, v, box);
   }
   function paintTrend(t, v, box) {
