@@ -104,6 +104,12 @@
       ((eb && eb.suppFiles) || []).forEach(f => { if (f.id === 'cara') { f.matchCol = 'Reference'; f.fileKey = 'Reference'; } });
       c.schemaVersion = 8;
     }
+    // v9: no e-mail e no histórico, a contagem de linhas do EBs on HOLD se chama "Open tickets"
+    if ((c.schemaVersion || 1) < 9) {
+      const eb = (c.trackers || []).find(t => t.id === 'ebs');
+      ((eb && eb.views) || []).forEach(v => { if (v.type === 'pivot' && !v.countLabel) v.countLabel = 'Open tickets'; });
+      c.schemaVersion = 9;
+    }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });

@@ -131,6 +131,7 @@
     h += sec('Geral',
       fld('Nome da tabela', inp('name', v.name, { nav: 1 })) +
       fld('Descrição para o leitor', ta('description', v.description, { ph: 'Uma frase dizendo o que a tabela mostra' })) +
+      (v.type === 'pivot' ? fld('Nome da contagem de linhas (em inglês)', inp('countLabel', v.countLabel, { ph: 'Lines in the table' }), 'Aparece no e-mail de aviso e no histórico, por exemplo "Open tickets".') : '') +
       fld('Tipo', seg('type', v.type, [['list', 'Lista de linhas'], ['pivot', 'Resumo agrupado']])) +
       (srcs.length > 1 ? fld('Aba do arquivo', sel('source', v.source, srcs.map(s => [s, s]), { rr: 1 }), 'Este arquivo tem mais de uma aba; cada tabela usa uma.') : '') +
       chk('published', v.published, 'Publicada (aparece para os leitores)', { nav: 1 }));

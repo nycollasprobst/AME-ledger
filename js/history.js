@@ -50,7 +50,7 @@
           const label = m.label || (m.agg === 'count' ? 'Rows' : E.AGG_LABEL[m.agg] + ' of ' + A.labelOf(meta, m.col));
           out.push({ id: v.id + '|t', view: v.name, label: 'Total ' + label.replace(/^Total\s*/i, '').toLowerCase(), value: res.total['0|*'], fmt: m.fmt && m.fmt !== 'auto' ? m.fmt : A.defFmt(typeOf(m.col), m.agg) });
         }
-        out.push({ id: v.id + '|g', view: v.name, label: 'Lines in the table', value: res.tree.filter(n => !n.other).length, fmt: 'int' });
+        out.push({ id: v.id + '|g', view: v.name, label: (v.countLabel || '').trim() || 'Lines in the table', value: res.tree.filter(n => !n.other).length, fmt: 'int' });
       } else {
         out.push({ id: v.id + '|r', view: v.name, label: 'Rows', value: rows.length, fmt: 'int' });
       }
@@ -233,7 +233,7 @@
 
   function metricsOf(list) {
     const seen = new Map();
-    list.forEach(e => (e.summary || []).forEach(m => { if (!seen.has(m.id)) seen.set(m.id, m); }));
+    list.forEach(e => (e.summary || []).forEach(m => { seen.set(m.id, m); })); // o rótulo mais recente vale
     return [...seen.values()];
   }
 

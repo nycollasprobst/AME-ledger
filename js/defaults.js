@@ -4,7 +4,7 @@ window.makeDefaultConfig = function () {
   const S = window.DEFAULT_SCHEMA;
   const id = () => Math.random().toString(36).slice(2, 9);
   return {
-    schemaVersion: 8,
+    schemaVersion: 9,
     settings: { locale: 'en-US' },
     lists: window.makeDefaultLists(),
     trackers: [
@@ -64,7 +64,7 @@ window.makeCaraDef = function () {
 window.EBS_OWNER_CALC = { id: 'owner', label: 'Account owner', source: 'Sheet1', type: 'lookup', col: 'IC01', list: 'owners', listKey: 'IC01', ret: 'Account owner', fallbackText: '' };
 window.makeEbsView = function () {
   return {
-    id: Math.random().toString(36).slice(2, 9), name: 'Open tickets', type: 'pivot', source: 'Sheet1', published: true,
+    id: Math.random().toString(36).slice(2, 9), name: 'Open tickets', type: 'pivot', source: 'Sheet1', published: true, countLabel: 'Open tickets',
     description: 'Every ticket on hold, with who opened it, the account owner and comments.',
     filters: [], filterMode: 'all',
     pivot: {
