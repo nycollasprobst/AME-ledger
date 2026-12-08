@@ -4,7 +4,7 @@ window.makeDefaultConfig = function () {
   const S = window.DEFAULT_SCHEMA;
   const id = () => Math.random().toString(36).slice(2, 9);
   return {
-    schemaVersion: 5,
+    schemaVersion: 6,
     settings: { locale: 'en-US' },
     lists: window.makeDefaultLists(),
     trackers: [
@@ -36,6 +36,7 @@ window.makeDefaultConfig = function () {
         headerRow: 3,
         defaultSource: 'Sheet1',
         ignoreSheets: [],
+        importFilters: [{ col: 'Sales Region', op: 'in', v: ['Americas'] }],
         schema: S.ebs,
         typeOverrides: {},
         calcColumns: [window.EBS_OWNER_CALC],

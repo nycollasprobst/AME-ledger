@@ -85,6 +85,12 @@
       if (ar && !ar.importFilters) ar.importFilters = [{ col: 'Sales Region', op: 'in', v: ['AME'] }];
       c.schemaVersion = Math.max(c.schemaVersion || 1, 5);
     }
+    // v6: EBs on HOLD só com Sales Region = Americas (filtrado já na entrada)
+    if ((c.schemaVersion || 1) < 6) {
+      const eb = (c.trackers || []).find(t => t.id === 'ebs');
+      if (eb && !(eb.importFilters || []).length) eb.importFilters = [{ col: 'Sales Region', op: 'in', v: ['Americas'] }];
+      c.schemaVersion = 6;
+    }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });
