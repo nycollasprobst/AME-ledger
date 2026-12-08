@@ -518,14 +518,20 @@ th.num .th-in { justify-content: center; }
 .hc-pick { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
 .hc-pick select { min-height: 32px; font-size: 13px; max-width: 360px; }
 .hc-sub { font-size: 13px; color: var(--ink-2); }
-.hc-fig { position: relative; height: 180px; }
+.hc-fig { position: relative; height: 220px; }
 .hc-fig svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .hc-axis { stroke: var(--rule); stroke-width: 1; }
 .hc-bar { fill: var(--rule); cursor: pointer; transition: fill .12s; }
 .hc-bar.cur { fill: var(--ink-2); }
 .hc-bar.neg { fill: color-mix(in srgb, var(--red) 55%, var(--rule)); }
 .hc-bar:hover, .hc-bar:focus-visible, .hc-bar.view { fill: var(--ink); outline: none; }
-.hc-x { font-size: 11px; fill: var(--ink-2); }
+.hc-x { font-size: 12px; font-weight: 600; fill: var(--ink); }
+.hc-x.off { fill: var(--rule); font-weight: 500; }
+.hc-d { font-size: 10.5px; fill: var(--ink-2); }
+.hc-v { font-size: 11px; font-weight: 600; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.hc-v.cur { fill: var(--ink); }
+.hc-none { stroke: var(--rule); stroke-width: 2; stroke-dasharray: 3 3; }
+.hc-tip .up { color: light-dark(#ff8a80, #b3261e); } .hc-tip .down { color: light-dark(#7fd99b, #13662f); }
 .hc-tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--panel); border-radius: 3px; padding: 6px 9px; font-size: 12px; display: grid; gap: 1px; white-space: nowrap; }
 .hc-tip b { font: 600 14px/1.2 var(--f-disp); }
 .hist-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; }

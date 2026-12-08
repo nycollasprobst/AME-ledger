@@ -287,9 +287,9 @@
         <div class="hist-chart">
           <div class="hc-head">
             <label class="hc-pick"><span>Showing</span><select data-act="hist-metric" aria-label="Figure shown in the chart">${metrics.map(m => `<option value="${esc(m.id)}"${m.id === h.metric ? ' selected' : ''}>${esc(m.view)}: ${esc(m.label)}</option>`).join('')}</select></label>
-            <span class="hc-sub">Each bar is one update in ${h.year}. Click a bar to open it.</span>
+            <span class="hc-sub">Month by month in ${h.year}, always the first report of each month. Click a bar to open it.</span>
           </div>
-          <div class="hc-fig" id="hc-fig"><svg id="hc-svg" role="img" aria-label="${esc(metric ? metric.label : '')} by update"></svg><div class="hc-tip" hidden></div></div>
+          <div class="hc-fig" id="hc-fig"><svg id="hc-svg" role="img" aria-label="${esc(metric ? metric.label : '')}, first report of each month"></svg><div class="hc-tip" hidden></div></div>
         </div>` : ''}
         <div class="hist-months" role="group" aria-label="Month">
           ${MONTHS.map((mn, m) => { const n = byMonth[m].length; return `<button data-act="hist-month" data-m="${m}" class="hm${m === h.month ? ' on' : ''}"${n ? '' : ' disabled'}><b>${mn}</b><span>${n ? n + ' update' + (n > 1 ? 's' : '') : '—'}</span><i aria-hidden="true">${'<em></em>'.repeat(Math.min(n, 6))}</i></button>`; }).join('')}
@@ -299,30 +299,42 @@
       </section>`;
   }
 
+  /** O quadro comparativo: um mês por barra, sempre com o primeiro report atualizado naquele mês. */
+  function firstOfMonths(h) {
+    const out = Array.from({ length: 12 }, () => null);
+    (h.entries || []).forEach(e => { const d = dateOf(e); if (d.getFullYear() !== h.year) return; const m = d.getMonth(); if (!out[m] || dateOf(out[m]) > d) out[m] = e; });
+    return out;
+  }
   function drawChart(t) {
     const svg = $('#hc-svg'), fig = $('#hc-fig');
     if (!svg || !fig) return;
-    const h = S.hist[t.id], list = (h.entries || []).filter(e => dateOf(e).getFullYear() === h.year);
-    const valOf = e => { const m = (e.summary || []).find(x => x.id === h.metric); return m && typeof m.value === 'number' ? m.value : null; };
+    const h = S.hist[t.id];
+    const valOf = e => { if (!e) return null; const m = (e.summary || []).find(x => x.id === h.metric); return m && typeof m.value === 'number' ? m.value : null; };
     const metric = metricsOf(h.entries).find(m => m.id === h.metric);
-    const W = fig.clientWidth, H = fig.clientHeight, pad = { l: 8, r: 8, t: 16, b: 26 };
-    const vals = list.map(valOf);
+    const months = firstOfMonths(h), vals = months.map(valOf);
+    const W = fig.clientWidth, H = fig.clientHeight, pad = { l: 8, r: 8, t: 24, b: 38 };
     const nums = vals.filter(v => v !== null);
-    if (!nums.length || !W) { svg.innerHTML = ''; return; }
+    if (!nums.length || !W || !metric) { svg.innerHTML = ''; return; }
     const max = Math.max(0, ...nums), min = Math.min(0, ...nums);
     const span = (max - min) || 1;
     const y = v => pad.t + (max - v) / span * (H - pad.t - pad.b);
-    const n = list.length, slot = (W - pad.l - pad.r) / Math.max(n, 1), bw = Math.max(4, Math.min(48, slot * 0.66));
-    const step = Math.ceil(n / Math.max(1, Math.floor((W - 20) / 56)));
+    const slot = (W - pad.l - pad.r) / 12, bw = Math.max(10, Math.min(56, slot * 0.6));
+    const cur = /usd/.test(metric.fmt) ? '$' : /eur/.test(metric.fmt) ? '€' : /brl/.test(metric.fmt) ? 'R$' : '';
+    const short = v => (v < 0 ? '-' : '') + cur + E.format(Math.abs(v), 'compact', 'number', 'en-US');
+    const md = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     let out = `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(0)}" y2="${y(0)}" class="hc-axis"/>`;
-    list.forEach((e, i) => {
-      const v = vals[i], cx = pad.l + slot * i + slot / 2, d = dateOf(e);
-      const inMonth = d.getMonth() === h.month, viewing = S.snap[t.id] && S.snap[t.id].id === e.id;
+    months.forEach((e, m) => {
+      const v = vals[m], cx = pad.l + slot * m + slot / 2;
+      const sel = m === h.month, viewing = e && S.snap[t.id] && S.snap[t.id].id === e.id;
       if (v !== null) {
         const y0 = y(0), y1 = y(v), top = Math.min(y0, y1), hh = Math.max(1, Math.abs(y1 - y0));
-        out += `<rect class="hc-bar${inMonth ? ' cur' : ''}${v < 0 ? ' neg' : ''}${viewing ? ' view' : ''}" x="${(cx - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="2" data-id="${esc(e.id)}" data-i="${i}" tabindex="0"><title>${esc(d.toLocaleDateString(A.locale(), { month: 'short', day: 'numeric' }))}: ${esc(A.fv(v, metric.fmt, 'number'))}</title></rect>`;
+        out += `<rect class="hc-bar${sel ? ' cur' : ''}${v < 0 ? ' neg' : ''}${viewing ? ' view' : ''}" x="${(cx - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="2" data-id="${esc(e.id)}" data-m="${m}" tabindex="0"><title>${esc(MONTHS[m])}: ${esc(A.fv(v, metric.fmt, 'number'))}</title></rect>`;
+        out += `<text class="hc-v${sel ? ' cur' : ''}" x="${cx.toFixed(1)}" y="${(v < 0 ? top + hh + 13 : top - 6).toFixed(1)}" text-anchor="middle">${esc(short(v))}</text>`;
+      } else {
+        out += `<line class="hc-none" x1="${(cx - bw / 2).toFixed(1)}" x2="${(cx + bw / 2).toFixed(1)}" y1="${y(0) - 1}" y2="${y(0) - 1}"/>`;
       }
-      if (i % step === 0) out += `<text class="hc-x" x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle">${esc(d.toLocaleDateString(A.locale(), { month: 'short', day: 'numeric' }))}</text>`;
+      out += `<text class="hc-x${e ? '' : ' off'}${sel ? ' cur' : ''}" x="${cx.toFixed(1)}" y="${H - 20}" text-anchor="middle">${MONTHS[m]}</text>`;
+      if (e) out += `<text class="hc-d" x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(md(dateOf(e)))}</text>`;
     });
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.innerHTML = out;
@@ -330,8 +342,14 @@
     svg.onmousemove = ev => {
       const r = ev.target.closest && ev.target.closest('.hc-bar');
       if (!r) { tip.hidden = true; return; }
-      const e = list[+r.dataset.i], v = vals[+r.dataset.i];
-      tip.innerHTML = `<b>${esc(A.fv(v, metric.fmt, 'number'))}</b><span>${esc(dateOf(e).toLocaleDateString(A.locale(), { weekday: 'short', month: 'short', day: 'numeric' }))}</span>`;
+      const m = +r.dataset.m, e = months[m], v = vals[m];
+      let pm = m - 1; while (pm >= 0 && vals[pm] === null) pm--;
+      let delta = '';
+      if (pm >= 0) {
+        const pv = vals[pm], diff = v - pv, pct = pv ? diff / Math.abs(pv) : null;
+        delta = `<span class="${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff > 0 ? '▲' : diff < 0 ? '▼' : '='} ${esc(A.fv(Math.abs(diff), metric.fmt, 'number'))}${pct !== null && isFinite(pct) ? ` (${(Math.abs(pct) * 100).toFixed(1)}%)` : ''} vs. ${MONTHS[pm]}</span>`;
+      }
+      tip.innerHTML = `<b>${esc(A.fv(v, metric.fmt, 'number'))}</b><span>First report of ${esc(new Date(h.year, m, 1).toLocaleDateString('en-US', { month: 'long' }))}: ${esc(dateOf(e).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }))}</span>${delta}`;
       tip.hidden = false;
       const fr = fig.getBoundingClientRect(), br = r.getBoundingClientRect();
       tip.style.left = Math.min(Math.max(0, br.left - fr.left + br.width / 2 - tip.offsetWidth / 2), fr.width - tip.offsetWidth) + 'px';
