@@ -252,8 +252,11 @@
     return `<button class="hf-btn${hfOf(v)[key] ? ' on' : ''}" data-act="hf" data-key="${esc(key)}" aria-label="Filter ${esc(label)}" title="Filter and sort"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 2h10L7.2 6.6V10L4.8 11V6.6z"/></svg></button>`;
   }
   /** Cabeçalho de coluna com o botão de filtro. */
-  function hth(v, key, label, cls, extra) {
-    return `<th${cls ? ` class="${cls}"` : ''}${extra || ''}><div class="th-in"><span>${esc(label)}</span>${hfBtn(v, key, label)}</div></th>`;
+  /** Largura escolhida no editor (arrastando a borda do título), se houver. */
+  function wStyle(v, ed) { const w = ed && v.widths && v.widths[ed]; return w ? ` style="width:${w}px;min-width:${w}px;max-width:${w}px"` : ''; }
+  /** ed: identifica a coluna para a edição direto na prévia (renomear, mover, formato…). */
+  function hth(v, key, label, cls, extra, ed) {
+    return `<th${cls ? ` class="${cls}"` : ''}${extra || ''}${ed ? ` data-ed="${esc(ed)}"` : ''}${wStyle(v, ed)}><div class="th-in"><span class="th-l">${esc(label)}</span>${hfBtn(v, key, label)}</div></th>`;
   }
   function hfNote(v) {
     const n = hfCount(v);
@@ -863,7 +866,7 @@
       : `<div class="more"><span>${nInt(rows.length)} rows ${hfNote(v)}</span></div>`;
     return `
       <div class="tbl-wrap"><table class="grid">
-        <thead><tr>${cols.map(c => { const lb = c.label || labelOf(meta, c.col); return `<th class="${isNum(typeOf(c.col), fmtOf(c)) || typeOf(c.col) === 'date' ? 'num' : ''}"><div class="th-in"><button data-act="sort" data-col="${esc(c.col)}">${esc(lb)}${sortMark(c)}</button>${hfBtn(v, c.col, lb)}</div></th>`; }).join('')}</tr></thead>
+        <thead><tr>${cols.map(c => { const lb = c.label || labelOf(meta, c.col), ed = 'lc:' + c.col; return `<th class="${isNum(typeOf(c.col), fmtOf(c)) || typeOf(c.col) === 'date' ? 'num' : ''}" data-ed="${esc(ed)}"${wStyle(v, ed)}><div class="th-in"><button data-act="sort" data-col="${esc(c.col)}"><span class="th-l">${esc(lb)}</span>${sortMark(c)}</button>${hfBtn(v, c.col, lb)}</div></th>`; }).join('')}</tr></thead>
         <tbody>${body || `<tr><td colspan="${cols.length}" class="empty">No rows match the filters.</td></tr>`}</tbody>
         ${foot}
       </table></div>${more}`;
@@ -927,7 +930,7 @@
         return '';
       }
     };
-    spec.valHead = ck => ck === '*' ? spec.totalLabel : ck;
+    spec.valHead = ck => ck === '*' ? spec.totalLabel : ((p.colLabels || {})[ck] || ck);
     return spec;
   }
 
@@ -980,17 +983,17 @@
     const rs = two ? ' rowspan="2"' : '';
     let valHead1, valHead2 = '';
     if (two) {
-      valHead1 = colKeys.map(ck => `<th colspan="${ms.length}" class="num grp-h${ck === '*' ? ' tot' : ''}">${esc(sp.valHead(ck))}</th>`).join('');
-      valHead2 = `<tr>${colKeys.map(ck => ms.map((m, mi) => hth(v, 'v:' + ck + '|' + mi, sp.mLabel(m), 'num' + (ck === '*' ? ' tot' : ''))).join('')).join('')}</tr>`;
+      valHead1 = colKeys.map(ck => `<th colspan="${ms.length}" class="num grp-h${ck === '*' ? ' tot' : ''}" data-ed="${ck === '*' ? 'tot' : 'cv:' + esc(ck)}"><div class="th-in"><span class="th-l">${esc(sp.valHead(ck))}</span></div></th>`).join('');
+      valHead2 = `<tr>${colKeys.map(ck => ms.map((m, mi) => hth(v, 'v:' + ck + '|' + mi, sp.mLabel(m), 'num' + (ck === '*' ? ' tot' : ''), '', 'm:' + mi)).join('')).join('')}</tr>`;
     } else if (res.colDim) {
-      valHead1 = colKeys.map(ck => hth(v, 'v:' + ck + '|0', sp.valHead(ck), 'num' + (ck === '*' ? ' tot' : ''))).join('');
+      valHead1 = colKeys.map(ck => hth(v, 'v:' + ck + '|0', sp.valHead(ck), 'num' + (ck === '*' ? ' tot' : ''), '', ck === '*' ? 'tot' : 'cv:' + ck)).join('');
     } else {
-      valHead1 = ms.map((m, mi) => hth(v, 'v:*|' + mi, sp.mLabel(m), 'num')).join('');
+      valHead1 = ms.map((m, mi) => hth(v, 'v:*|' + mi, sp.mLabel(m), 'num', '', 'm:' + mi)).join('');
     }
     let head, body = '', foot = '';
     if (flat) {
-      const ah = a => hth(v, a.col, a.label || sp.L(a.col), sp.attrCtr(a) ? 'num' : '', rs);
-      head = `<tr>${sp.before.map(ah).join('')}${res.dims.map(d => hth(v, d, sp.L(d), '', rs)).join('')}${sp.middle.map(ah).join('')}${valHead1}${sp.after.map(ah).join('')}</tr>${valHead2}`;
+      const ah = a => hth(v, a.col, a.label || sp.L(a.col), sp.attrCtr(a) ? 'num' : '', rs, 'attr:' + a.col);
+      head = `<tr>${sp.before.map(ah).join('')}${res.dims.map(d => hth(v, d, sp.L(d), '', rs, 'dim:' + d)).join('')}${sp.middle.map(ah).join('')}${valHead1}${sp.after.map(ah).join('')}</tr>${valHead2}`;
       res.tree.forEach(n => {
         const idx = flatNodes.push(n) - 1;
         const dimTds = n.other ? `<td colspan="${res.dims.length}"><em>${esc(n.label)}</em></td>` : n.vals.map(x => `<td class="txt"${String(x).length > 34 ? ` title="${esc(x)}"` : ''}>${esc(x)}</td>`).join('');
