@@ -75,9 +75,12 @@ code { font-size: 13px; background: var(--panel-2); padding: 1px 5px; border-rad
 .mode { display: flex; border: 1px solid #4a535b; border-radius: 4px; padding: 2px; }
 .mode button { border: 0; background: none; color: #b8c1c8; padding: 6px 12px; border-radius: 3px; font-size: 13px; font-weight: 600; }
 .mode button.on { background: #fff; color: #000; }
-.theme-b { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 1px solid #4a535b; border-radius: 4px; background: none; color: #b8c1c8; cursor: pointer; }
-.theme-b:hover { color: #fff; border-color: #fff; }
-.theme-b svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.theme { display: flex; border: 1px solid #4a535b; border-radius: 4px; padding: 2px; }
+.theme button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: #b8c1c8; padding: 6px 10px; border-radius: 3px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.theme button:hover { color: #fff; }
+.theme button.on { background: #fff; color: #000; }
+.theme svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 900px) { .theme button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 
 body[data-auth=out] .mode, body[data-auth=out] .trk, body[data-auth=out] .sync, body[data-auth=out] .who, body[data-auth=out] [data-act=signout] { display: none; }
 .who { font-size: 13px; color: #b8c1c8; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -240,9 +243,9 @@ table.grid { border-collapse: separate; border-spacing: 0; width: 100%; font-siz
 .grid thead tr + tr th { top: 33px; }
 .grid thead th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; }
 .grid thead th button:focus-visible { outline: 2px solid var(--red); }
-.grid thead th.num button { justify-content: flex-end; }
+.grid thead th.num button { justify-content: center; }
 .sm-ar { color: #ff8a80; }
-.grid .num { text-align: right; }
+.grid .num { text-align: center; }
 .grid td.neg, .grid td.neg button { color: var(--red); }
 .grid tbody tr:hover td:not([class*="tone-"]):not(.heat), .grid tbody tr:hover th { background: var(--panel-2); }
 .grid tbody tr:hover td[class*="tone-"] { filter: brightness(0.94); }
@@ -293,7 +296,7 @@ td.note.err { box-shadow: inset 2px 0 0 var(--red); }
 .pivot.flat td.note { width: auto; min-width: 200px; max-width: 360px; }
 .pivot td.tone-yellow .drill, .pivot td.tone-red .drill { font-weight: 700; }
 .grid tfoot td.t-l { font-weight: 700; }
-.drill { all: unset; cursor: pointer; display: block; width: 100%; text-align: right; }
+.drill { all: unset; cursor: pointer; display: block; width: 100%; text-align: center; }
 .drill:hover { text-decoration: underline; text-underline-offset: 3px; }
 .drill:focus-visible { outline: 2px solid var(--red); }
 
@@ -414,7 +417,7 @@ td.note.err { box-shadow: inset 2px 0 0 var(--red); }
 
 /* filtros por coluna (como no Excel) */
 .th-in { display: flex; align-items: flex-end; gap: 8px; }
-th.num .th-in { justify-content: flex-end; }
+th.num .th-in { justify-content: center; }
 .th-in > span, .th-in > button[data-act=sort] { flex: 0 1 auto; }
 .grid thead th .hf-btn { all: unset; flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid #5d666e; border-radius: 3px; cursor: pointer; opacity: .75; }
 .grid thead th .hf-btn svg { width: 10px; height: 10px; fill: none; stroke: #fff; stroke-width: 1.3; stroke-linejoin: round; }

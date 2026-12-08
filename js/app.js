@@ -501,9 +501,10 @@
   // ================= casca =================
   function themeBtn() {
     const dark = document.documentElement.dataset.theme === 'dark';
-    return `<button class="theme-b" data-act="theme" aria-label="${dark ? 'Switch to light theme' : 'Switch to dark theme'}" title="${dark ? 'Light theme' : 'Dark theme'}">${dark
-      ? '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>'
-      : '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1z"/></svg>'}</button>`;
+    return `<div class="theme" role="group" aria-label="Theme">
+      <button data-act="theme" data-th="light" class="${dark ? '' : 'on'}" aria-pressed="${!dark}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg><span>Light</span></button>
+      <button data-act="theme" data-th="dark" class="${dark ? 'on' : ''}" aria-pressed="${dark}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1z"/></svg><span>Dark</span></button>
+    </div>`;
   }
   function renderShell() {
     $('#app').innerHTML = `
@@ -786,7 +787,7 @@
       const val = r[c.col], type = typeOf(c.col), fmt = fmtOf(c);
       const num = isNum(type, fmt);
       const tone = toneOf(v, r, typeOf, ref, c.col).cell;
-      const cls = [num ? 'num' : '', num && typeof val === 'number' && val < 0 ? 'neg' : '', tone ? 'tone-' + tone : ''];
+      const cls = [num || type === 'date' ? 'num' : '', num && typeof val === 'number' && val < 0 ? 'neg' : '', tone ? 'tone-' + tone : ''];
       if (c.col.startsWith('m:')) {
         const m = t.manualColumns.find(x => 'm:' + x.id === c.col);
         const k = m ? r[m.keyColumn] : null;
@@ -835,7 +836,7 @@
       : `<div class="more"><span>${nInt(rows.length)} rows ${hfNote(v)}</span></div>`;
     return `
       <div class="tbl-wrap"><table class="grid">
-        <thead><tr>${cols.map(c => { const lb = c.label || labelOf(meta, c.col); return `<th class="${isNum(typeOf(c.col), fmtOf(c)) ? 'num' : ''}"><div class="th-in"><button data-act="sort" data-col="${esc(c.col)}">${esc(lb)}${sortMark(c)}</button>${hfBtn(v, c.col, lb)}</div></th>`; }).join('')}</tr></thead>
+        <thead><tr>${cols.map(c => { const lb = c.label || labelOf(meta, c.col); return `<th class="${isNum(typeOf(c.col), fmtOf(c)) || typeOf(c.col) === 'date' ? 'num' : ''}"><div class="th-in"><button data-act="sort" data-col="${esc(c.col)}">${esc(lb)}${sortMark(c)}</button>${hfBtn(v, c.col, lb)}</div></th>`; }).join('')}</tr></thead>
         <tbody>${body || `<tr><td colspan="${cols.length}" class="empty">No rows match the filters.</td></tr>`}</tbody>
         ${foot}
       </table></div>${more}`;
@@ -888,6 +889,7 @@
       mLabel: m => m.label || (m.agg === 'count' ? 'Rows' : E.AGG_LABEL[m.agg] + ' of ' + labelOf(meta, m.col)),
       attrText: (n, a) => { const x = attrVal(n.rows, a.col); return fv(x, a.fmt && a.fmt !== 'auto' ? a.fmt : (typeOf(a.col) === 'number' ? 'int' : 'auto'), typeOf(a.col)); },
       attrNum: a => typeOf(a.col) === 'number',
+      attrCtr: a => typeOf(a.col) === 'number' || typeOf(a.col) === 'date',
       tone: (val, ck) => {
         if (!hlOn(v)) return '';
         for (const c of (p.cond || [])) {
@@ -913,7 +915,7 @@
       return `<td class="note-ro">${esc(val)}</td>`;
     }
     const txt = sp.attrText(n, a);
-    return `<td class="${sp.attrNum(a) ? 'num' : 'txt'}"${txt.length > 34 ? ` title="${esc(txt)}"` : ''}>${esc(txt)}</td>`;
+    return `<td class="${sp.attrCtr(a) ? 'num' : 'txt'}"${txt.length > 34 ? ` title="${esc(txt)}"` : ''}>${esc(txt)}</td>`;
   }
 
   function pivotTable(t, v, rows, typeOf, meta) {
@@ -960,7 +962,7 @@
     }
     let head, body = '', foot = '';
     if (flat) {
-      const ah = a => hth(v, a.col, a.label || sp.L(a.col), sp.attrNum(a) ? 'num' : '', rs);
+      const ah = a => hth(v, a.col, a.label || sp.L(a.col), sp.attrCtr(a) ? 'num' : '', rs);
       head = `<tr>${sp.before.map(ah).join('')}${res.dims.map(d => hth(v, d, sp.L(d), '', rs)).join('')}${sp.middle.map(ah).join('')}${valHead1}${sp.after.map(ah).join('')}</tr>${valHead2}`;
       res.tree.forEach(n => {
         const idx = flatNodes.push(n) - 1;
@@ -1018,8 +1020,8 @@
       <div class="m-head"><h2>${esc(title)}</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
       <p class="m-sub">${nInt(rows.length)} rows${rows.length > 1000 ? ', showing the first 1,000' : ''}</p>
       <div class="tbl-wrap m-tbl"><table class="grid">
-        <thead><tr>${cols.map(c => `<th class="${typeOf(c) === 'number' ? 'num' : ''}">${esc(labelOf(meta, c))}</th>`).join('')}</tr></thead>
-        <tbody>${shown.map(r => `<tr>${cols.map(c => { const ty = typeOf(c), x = r[c]; return `<td class="${ty === 'number' ? 'num' : ''}${typeof x === 'number' && x < 0 ? ' neg' : ''}">${esc(fv(x, 'auto', ty))}</td>`; }).join('')}</tr>`).join('')}</tbody>
+        <thead><tr>${cols.map(c => `<th class="${typeOf(c) === 'number' || typeOf(c) === 'date' ? 'num' : ''}">${esc(labelOf(meta, c))}</th>`).join('')}</tr></thead>
+        <tbody>${shown.map(r => `<tr>${cols.map(c => { const ty = typeOf(c), x = r[c]; return `<td class="${ty === 'number' || ty === 'date' ? 'num' : ''}${typeof x === 'number' && x < 0 ? ' neg' : ''}">${esc(fv(x, 'auto', ty))}</td>`; }).join('')}</tr>`).join('')}</tbody>
       </table></div>`, { wide: true });
   }
 
@@ -1215,8 +1217,9 @@
     return exceljsP;
   }
   const XL_FMT = {
-    usda: '_($* #,##0.00_);_($* (#,##0.00);_($* "-"??_);_(@_)',
-    eura: '_([$€-x-euro2] * #,##0.00_);_([$€-x-euro2] * (#,##0.00);_([$€-x-euro2] * "-"??_);_(@_)',
+    // sem o preenchimento do formato contábil, para o valor poder ficar centralizado na célula
+    usda: '"$"#,##0.00;[Red]("$"#,##0.00);"$"0.00',
+    eura: '[$€-x-euro2] #,##0.00;[Red]([$€-x-euro2] #,##0.00);[$€-x-euro2] 0.00',
     usd: '"$"#,##0.00;[Red]-"$"#,##0.00', eur: '[$€-x-euro2] #,##0.00;[Red]-[$€-x-euro2] #,##0.00', brl: '"R$" #,##0.00;[Red]-"R$" #,##0.00',
     int: '#,##0;[Red]-#,##0', num2: '#,##0.00;[Red]-#,##0.00', compact: '#,##0', pct: '0.0"%"', date: 'dd/mm/yyyy', datetime: 'dd/mm/yyyy hh:mm'
   };
@@ -1238,14 +1241,14 @@
     ws.getRow(1).height = 22;
     // cabeçalho
     const thin = c => ({ style: 'thin', color: { argb: c } });
-    const numCol = m.headers.map((_, i) => m.rows.some(r => r.cells[i] && r.cells[i].num && r.cells[i].raw !== '' && r.cells[i].raw != null));
+    const numCol = m.headers.map((_, i) => m.rows.some(r => r.cells[i] && (r.cells[i].num || r.cells[i].date) && r.cells[i].raw !== '' && r.cells[i].raw != null));
     const hr = ws.getRow(4);
     m.headers.forEach((h, i) => {
       const c = hr.getCell(i + 1);
       c.value = h;
       c.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
       c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF000000' } };
-      c.alignment = { vertical: 'middle', horizontal: numCol[i] ? 'right' : 'left', wrapText: true, indent: numCol[i] ? 1 : 0 };
+      c.alignment = { vertical: 'middle', horizontal: numCol[i] ? 'center' : 'left', wrapText: true };
       c.border = { top: thin('FF000000'), bottom: thin('FF000000'), left: thin('FF5D666E'), right: thin('FF5D666E') };
     });
     hr.height = 30;
@@ -1266,7 +1269,7 @@
         c.font = Object.assign({}, font, { bold: bold || !!tone }, tone ? { color: { argb: tone[1] } } : {});
         const bg = tone ? tone[0] : r.kind === 'total' ? 'FFD5DBE0' : r.kind === 'group' ? 'FFEEF1F3' : null;
         if (bg) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
-        c.alignment = { vertical: 'middle', horizontal: cl.num ? 'right' : 'left', indent: i === 0 && r.level ? Math.min(r.level, 6) : cl.num ? 1 : 0 };
+        c.alignment = { vertical: 'middle', horizontal: cl.num || cl.date ? 'center' : 'left', indent: i === 0 && r.level ? Math.min(r.level, 6) : 0 };
         c.border = r.kind === 'total'
           ? { top: { style: 'medium', color: { argb: 'FF000000' } }, bottom: thin('FF000000'), left: thin('FFB4BDC4'), right: thin('FFB4BDC4') }
           : { top: thin('FFE2E6E9'), bottom: thin('FFE2E6E9'), left: thin('FFE2E6E9'), right: thin('FFE2E6E9') };
@@ -1329,9 +1332,9 @@
       blue: 'background:#dde8fb;color:#1b4fa0;font-weight:600;', gray: 'background:#e7eaed;', yellow: 'background:#ffff00;color:#000;font-weight:700;' };
     const rowsHtml = rs.map(r => {
       const bg = r.kind === 'group' ? 'background:#eef1f3;font-weight:600;' : r.kind === 'total' ? 'background:#d5dbe0;font-weight:700;border-top:2px solid #000;' : '';
-      return '<tr>' + r.cells.map((c, i) => `<td style="${td};${bg}${c.num ? 'text-align:right;' : ''}${typeof c.raw === 'number' && c.raw < 0 ? 'color:#c81e14;' : ''}${c.tone ? TONE[c.tone] || '' : ''}${c.bold && r.kind === 'row' ? 'font-weight:600;' : ''}${i === 0 && r.level ? 'padding-left:' + (10 + r.level * 16) + 'px;' : ''}">${esc(c.text)}</td>`).join('') + '</tr>';
+      return '<tr>' + r.cells.map((c, i) => `<td style="${td};${bg}${c.num || c.date ? 'text-align:center;' : ''}${typeof c.raw === 'number' && c.raw < 0 ? 'color:#c81e14;' : ''}${c.tone ? TONE[c.tone] || '' : ''}${c.bold && r.kind === 'row' ? 'font-weight:600;' : ''}${i === 0 && r.level ? 'padding-left:' + (10 + r.level * 16) + 'px;' : ''}">${esc(c.text)}</td>`).join('') + '</tr>';
     }).join('');
-    const html = `<table style="border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;font-size:12px"><thead><tr>${m.headers.map((h, i) => `<th style="${th}${i > 0 && m.rows[0] && m.rows[0].cells[i] && m.rows[0].cells[i].num ? ';text-align:right' : ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table>`;
+    const html = `<table style="border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;font-size:12px"><thead><tr>${m.headers.map((h, i) => `<th style="${th}${i > 0 && m.rows[0] && m.rows[0].cells[i] && (m.rows[0].cells[i].num || m.rows[0].cells[i].date) ? ';text-align:center' : ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table>`;
     const text = [m.headers.join('\t')].concat(rs.map(r => r.cells.map(c => c.text).join('\t'))).join('\n');
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
@@ -1656,10 +1659,10 @@
       case 'tracker': S.tid = el.dataset.id; A.LS.set('razao.tracker', S.tid); history.replaceState(null, '', '#' + S.tid); S.edit = { kind: 'view', id: null }; render(); break;
       case 'mode': setMode(el.dataset.m); break;
       case 'theme': {
-        const dark = document.documentElement.dataset.theme !== 'dark';
+        const dark = el.dataset.th === 'dark';
         if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
         A.LS.set('razao.theme', dark ? 'dark' : 'light');
-        el.outerHTML = themeBtn();
+        el.closest('.theme').outerHTML = themeBtn();
         break;
       }
       case 'view-tab': S.vid[t.id] = el.dataset.id; render(); break;
