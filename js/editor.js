@@ -114,8 +114,8 @@
   S.ui.edMode = A.A.LS.get('razao.edmode') || 'excel';
   function modeSwitch() {
     return `<div class="ed-mode" role="group" aria-label="Modo do editor">
-      <button data-act="ed-mode" data-m="excel" class="${S.ui.edMode === 'excel' ? 'on' : ''}">Estilo Excel (tabela dinâmica)</button>
-      <button data-act="ed-mode" data-m="detail" class="${S.ui.edMode === 'detail' ? 'on' : ''}">Todas as opções</button></div>`;
+      <button data-act="ed-mode" data-m="excel" class="${S.ui.edMode === 'excel' ? 'on' : ''}">Estilo Excel</button>
+      <button data-act="ed-mode" data-m="detail" class="${S.ui.edMode === 'detail' ? 'on' : ''}">Outras opções</button></div>`;
   }
   function edView(t, v) {
     if (S.ui.edMode === 'excel') return edExcel(t, v);
@@ -128,14 +128,23 @@
       ${modeSwitch()}
       <div class="ed-head"><h2>${esc(v.name || 'Sem nome')}</h2>
         <div class="ed-acts"><button class="btn ghost sm" data-act="dup-view">Duplicar</button><button class="btn ghost sm danger" data-act="del-view">Excluir</button></div></div>`;
+    const isPivot = v.type === 'pivot';
+    if (isPivot) h += `<p class="ed-note">Campos, valores, filtros por lista, ordenação, "mostrar só os maiores", linha de total, nome e publicação ficam no <button class="link" data-act="ed-mode" data-m="excel">Estilo Excel</button>. Aqui estão só os ajustes que ele não tem.</p>`;
     h += sec('Geral',
-      fld('Nome da tabela', inp('name', v.name, { nav: 1 })) +
+      (isPivot ? '' : fld('Nome da tabela', inp('name', v.name, { nav: 1 }))) +
       fld('Descrição para o leitor', ta('description', v.description, { ph: 'Uma frase dizendo o que a tabela mostra' })) +
-      (v.type === 'pivot' ? fld('Nome da contagem de linhas (em inglês)', inp('countLabel', v.countLabel, { ph: 'Lines in the table' }), 'Aparece no e-mail de aviso e no histórico, por exemplo "Open tickets".') : '') +
+      (isPivot ? fld('Nome da contagem de linhas (em inglês)', inp('countLabel', v.countLabel, { ph: 'Lines in the table' }), 'Aparece no e-mail de aviso e no histórico, por exemplo "Open tickets".') : '') +
       fld('Tipo', seg('type', v.type, [['list', 'Lista de linhas'], ['pivot', 'Resumo agrupado']])) +
       (srcs.length > 1 ? fld('Aba do arquivo', sel('source', v.source, srcs.map(s => [s, s]), { rr: 1 }), 'Este arquivo tem mais de uma aba; cada tabela usa uma.') : '') +
-      chk('published', v.published, 'Publicada (aparece para os leitores)', { nav: 1 }));
-    h += sec('Filtros',
+      (isPivot ? '' : chk('published', v.published, 'Publicada (aparece para os leitores)', { nav: 1 })));
+    if (isPivot) {
+      const condIx = v.filters.map((f, i) => [f, i]).filter(([f]) => f.op !== 'in');
+      h += sec('Filtros por condição',
+        (v.filters.length > 1 ? `<div class="inline">Mostrar linhas que atendem a ${sel('filterMode', v.filterMode, [['all', 'todas as condições'], ['any', 'qualquer condição']])}</div>` : '') +
+        condIx.map(([f, i]) => condRow(t, v.source, cols, 'filters.' + i, f, del('filters', i, 'Remover filtro'))).join('') +
+        addBtn('filters', { col: '', op: 'gt', v: '' }, 'Adicionar condição'),
+        'Para filtros como "maior que", "entre" ou "contém". Filtros escolhendo valores de uma lista ficam na área Filtros do Estilo Excel.');
+    } else h += sec('Filtros',
       `<div class="inline">Mostrar linhas que atendem a ${sel('filterMode', v.filterMode, [['all', 'todas as condições'], ['any', 'qualquer condição']])}</div>` +
       v.filters.map((f, i) => condRow(t, v.source, cols, 'filters.' + i, f, del('filters', i, 'Remover filtro'))).join('') +
       addBtn('filters', { col: '', op: 'eq', v: '' }, 'Adicionar filtro'),
@@ -153,7 +162,7 @@
         (v.cond.length ? chk('condOn', v.condOn !== false, 'Destaques ligados (o leitor pode desligar no botão Highlights)') : ''),
         'Pinta células ou linhas que atendem a uma condição.');
     } else {
-      h += sec('Resumo', pivotEd(v, cols, t));
+      h += sec('Resumo: ajustes que o Estilo Excel não tem', pivotEd(v, cols, t));
     }
     h += sec('Indicadores no topo', kpiEd(t, v, cols), 'O primeiro aparece em destaque; os outros ficam ao lado.');
     h += sec('Filtros para o leitor', chipsEd('viewerFilters', v.viewerFilters, cols, meta), 'Viram menus acima da tabela para quem está lendo.');
@@ -192,7 +201,7 @@
     if (v.type !== 'pivot') {
       return `<div class="ed" data-obj="view">${modeSwitch()}
         <div class="ed-head"><h2>${esc(v.name || 'Sem nome')}</h2></div>
-        ${sec('Esta tabela é uma lista de linhas', `<p class="hint">O modo tabela dinâmica serve para resumos (agrupar, somar, abrir em colunas). Para editar esta lista, use "Todas as opções", ou transforme-a em tabela dinâmica.</p>
+        ${sec('Esta tabela é uma lista de linhas', `<p class="hint">O modo tabela dinâmica serve para resumos (agrupar, somar, abrir em colunas). Para editar esta lista, use "Outras opções", ou transforme-a em tabela dinâmica.</p>
           <div class="addrow"><button class="btn primary" data-act="to-pivot">Transformar em tabela dinâmica</button><button class="btn ghost" data-act="ed-mode" data-m="detail">Editar como lista</button></div>`)}
       </div>`;
     }
@@ -225,7 +234,7 @@
       <section class="es">
         <h3>Arraste os campos entre as áreas abaixo</h3>
         <div class="xz-grid">${ZONES.map(zone).join('')}</div>
-        ${(p.attrs || []).length ? `<p class="hint">Esta tabela também tem colunas de informação (${(p.attrs || []).map(a => esc(a.label || (meta.get(a.col) || {}).label || a.col)).join(', ')}). Elas são ajustadas em "Todas as opções".</p>` : ''}
+        ${(p.attrs || []).length ? `<p class="hint">Esta tabela também tem colunas de informação (${(p.attrs || []).map(a => esc(a.label || (meta.get(a.col) || {}).label || a.col)).join(', ')}). Elas são ajustadas em "Outras opções".</p>` : ''}
       </section>
       ${sec('Ajustes rápidos',
         fld('Nome da tabela', inp('name', v.name, { nav: 1 })) +
@@ -365,7 +374,7 @@
   function filterPop(t, v, i, anchor) {
     const f = v.filters[i];
     if (f.op !== 'in') {
-      popAt(anchor, `<div class="xp"><p class="hint">Este filtro usa a condição "${esc(E.OP_LABEL_PT[f.op] || f.op)}". Ajuste em "Todas as opções", ou remova e arraste o campo de novo para escolher valores da lista.</p></div>`);
+      popAt(anchor, `<div class="xp"><p class="hint">Este filtro usa a condição "${esc(E.OP_LABEL_PT[f.op] || f.op)}". Ajuste em "Outras opções", ou remova e arraste o campo de novo para escolher valores da lista.</p></div>`);
       return;
     }
     const rows = A.rowsOf(t, v.source);
@@ -410,35 +419,25 @@
   function pivotEd(v, cols, t) {
     const p = v.pivot;
     p.labels = p.labels || {}; p.attrs = p.attrs || []; p.cond = p.cond || [];
-    const numCols = cols.filter(c => c.type === 'number');
-    const dims = cols.filter(c => c.type !== 'number' || c.kind === 'calc');
     const flat = p.layout === 'flat';
     const lbl = c => `<input type="text" data-act="plabel" data-col="${esc(c)}" value="${esc(p.labels[c] || '')}" placeholder="Cabeçalho (opcional)" aria-label="Cabeçalho de ${esc(c)}">`;
     // valores conhecidos da coluna que vira colunas (para destaques)
     let colVals = String(p.colOrder || '').split(',').map(x => x.trim()).filter(Boolean);
     if (p.colDim) { const rs = A.rowsOf(t, v.source); if (rs.length) E.distinct(rs, p.colDim, 60).forEach(x => { if (x.value && !colVals.some(c => c.toLowerCase() === x.value.toLowerCase())) colVals.push(x.value); }); }
-    let h = fld('Formato', seg('pivot.layout', p.layout || 'nested', [['flat', 'Uma linha por grupo'], ['nested', 'Aninhado com subtotais']])) +
-      `<span class="fl">Agrupar linhas por</span>` +
-      p.rows.map((c, i) => `<div class="crow">${colSel('pivot.rows.' + i, c, cols, { rr: 1 })}${c ? lbl(c) : ''}${mv('pivot.rows', i)}${del('pivot.rows', i)}</div>`).join('') +
-      (p.rows.length < (flat ? 4 : 3) ? `<div class="addrow">${addSel('pivot.rows', cols, p.rows.length ? (flat ? 'Adicionar outra coluna de agrupamento…' : 'Adicionar subnível…') : 'Escolha a coluna…')}</div>` : '');
+    let h = '';
     if (flat) {
       h += `<span class="fl">Colunas de informação</span><p class="hint">Mostram um valor de cada grupo sem dividi-lo, por exemplo o OTC owner de cada cliente (o valor mais frequente). Colunas manuais continuam editáveis aqui.</p>` +
         p.attrs.map((a, i) => `<div class="crow">${colSel('pivot.attrs.' + i + '.col', a.col, cols, { rr: 1 })}${inp('pivot.attrs.' + i + '.label', a.label, { ph: 'Cabeçalho (opcional)' })}${sel('pivot.attrs.' + i + '.pos', a.pos || 'before', [['before', 'antes dos grupos'], ['middle', 'depois dos grupos'], ['after', 'depois dos totais']])}${(cols.find(c => c.key === a.col) || {}).type === 'number' ? sel('pivot.attrs.' + i + '.fmt', a.fmt || 'auto', fmtOpts('number')) : ''}${mv('pivot.attrs', i)}${del('pivot.attrs', i)}</div>`).join('') +
         addBtn('pivot.attrs', { col: '', label: '', pos: 'before' }, 'Adicionar coluna de informação');
+    } else {
+      h += `<p class="hint">Colunas de informação (como o OTC owner ao lado de cada cliente) existem no formato Tabular. Troque o formato no Estilo Excel para usá-las.</p>`;
     }
-    h += fld('Abrir em colunas por', colSel('pivot.colDim', p.colDim, dims, { empty: 'Nada (só as medidas)', rr: 1 }), 'Ex.: Aging, entidade, status.');
     if (p.colDim) {
       h += fld('Ordem das colunas', inp('pivot.colOrder', p.colOrder, { ph: colVals.join(', ') || 'Not Yet Due, 1-30 days, …', rr: 1 }), 'Separadas por vírgula. Valores não listados vão para o fim, em ordem alfabética.') +
         fld('Cabeçalho da coluna de rótulos', lbl(p.colDim));
     }
-    h += `<span class="fl">Medidas</span>` +
-      p.measures.map((m, i) => `<div class="crow">${sel('pivot.measures.' + i + '.agg', m.agg, AGG_OPTS, { rr: 1 })}${m.agg === 'count' ? '' : colSel('pivot.measures.' + i + '.col', m.col, m.agg === 'distinct' ? cols : numCols, { rr: 1 })}${inp('pivot.measures.' + i + '.label', m.label, { ph: 'Rótulo' })}${sel('pivot.measures.' + i + '.fmt', m.fmt || 'auto', fmtOpts('number'))}${p.measures.length > 1 ? del('pivot.measures', i) : ''}</div>`).join('') +
-      addBtn('pivot.measures', { agg: 'sum', col: '', label: '', fmt: 'auto' }, 'Adicionar medida') +
-      fld('Cabeçalho da coluna de total', inp('pivot.totalLabel', p.totalLabel, { ph: 'Total' })) +
-      fld('Linha de total', sel('pivot.totalRow', p.totalRow || 'all', [['all', 'em todas as colunas'], ['grand', 'só no total geral'], ['none', 'sem linha de total']])) +
-      `<div class="crow"><span class="lead">Ordenar grupos por</span>${sel('pivot.sortBy', p.sortBy, [['label', 'nome do grupo']].concat(p.measures.map((m, i) => ['m' + i, m.label || 'medida ' + (i + 1)])))}${sel('pivot.sortDir', p.sortDir, [['asc', 'crescente'], ['desc', 'decrescente']])}</div>` +
-      `<div class="crow"><span class="lead">Mostrar só os</span>${inp('pivot.topN', p.topN || '', { t: 'number', type: 'num', ph: 'todos', rr: 1 })}<span class="lead">maiores grupos</span></div>` +
-      (p.topN > 0 ? chk('pivot.topOther', p.topOther, 'Juntar o resto numa linha "Other"') : '');
+    h += fld('Cabeçalho da coluna de total', inp('pivot.totalLabel', p.totalLabel, { ph: 'Total' })) +
+      (p.topN > 0 ? chk('pivot.topOther', p.topOther, 'Juntar o resto numa linha "Other" (quando mostra só os maiores)') : '');
     if (p.colDim) {
       const cvOpts = [['*', 'qualquer coluna de valor'], ['__total', 'a coluna de total']].concat(colVals.map(c => [c, c]));
       h += `<span class="fl">Destaques</span><p class="hint">Pinta as células de uma coluna quando o valor atende a uma condição.</p>` +
