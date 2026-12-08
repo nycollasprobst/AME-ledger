@@ -41,10 +41,8 @@
     });
     const note = String(o.note || '').trim();
     const sender = o.fromName ? esc(o.fromName) : esc(A.A.email || '');
-    const html =
-      '<!DOCTYPE html><html><body style="margin:0;padding:0;background:#eef1f3;">' +
-      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f3;padding:32px 12px;"><tr><td align="center">' +
-      '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:560px;max-width:100%;background:#ffffff;border:1px solid #d5dbe0;">' +
+    const card =
+      '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:560px;max-width:100%;background:#ffffff;border:1px solid #d5dbe0;border-collapse:collapse;">' +
         `<tr><td style="background:#000000;padding:18px 30px;${font}font-size:17px;font-weight:700;color:#ffffff;letter-spacing:-0.2px;">AME Ledger</td></tr>` +
         `<tr><td style="padding:30px 30px 6px;${font}color:#000000;">` +
           `<p style="margin:0 0 4px;font-size:13px;color:#434c54;">${esc(t.cadence || '')}${t.cadence ? ' report' : 'Report'}</p>` +
@@ -55,8 +53,11 @@
         (figRows ? `<tr><td style="padding:12px 30px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${figRows}</table></td></tr>` : '') +
         `<tr><td style="padding:26px 30px 8px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#000000;"><a href="${esc(siteUrl(t))}" style="display:inline-block;padding:13px 24px;${font}font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">Open ${esc(t.name)}</a></td></tr></table></td></tr>` +
         `<tr><td style="padding:6px 30px 26px;${font}font-size:13px;line-height:20px;color:#6b747c;">Sign in with your company e-mail. A one-time code is sent to your inbox.</td></tr>` +
-        `<tr><td style="border-top:1px solid #e2e6e9;padding:16px 30px;${font}font-size:12px;line-height:18px;color:#6b747c;">Sent by ${sender} from AME Ledger. Reply to this e-mail to reach them.</td></tr>` +
-      '</table></td></tr></table></body></html>';
+        (o.paste ? '' : `<tr><td style="border-top:1px solid #e2e6e9;padding:16px 30px;${font}font-size:12px;line-height:18px;color:#6b747c;">Sent by ${sender} from AME Ledger. Reply to this e-mail to reach them.</td></tr>`) +
+      '</table>';
+    const html = '<!DOCTYPE html><html><body style="margin:0;padding:0;background:#eef1f3;">' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f3;padding:32px 12px;"><tr><td align="center">' + card +
+      '</td></tr></table></body></html>';
     const text = [
       `${t.name} is ready`, '',
       `The ${t.name} tracker was updated on ${longDate(meta.uploadedAt)} at ${time(meta.uploadedAt)} and is ready to view.`,
@@ -64,7 +65,7 @@
       figs.length ? '\n' + figs.map(f => `${f.view}: ${f.label}: ${f.value}`).join('\n') : '',
       '', `Open ${t.name}: ${siteUrl(t)}`, '', `Sent by ${o.fromName || A.A.email || ''} from AME Ledger.`
     ].join('\n');
-    return { subject, html, text };
+    return { subject, html, text, card };
   }
 
   // ---------- the box under the tracker title (Developer only) ----------
@@ -90,7 +91,7 @@
       </div>`;
     }
     if (n.last && n.last.sentAt) {
-      return `<p class="ntf-done">Aviso enviado ${esc(ptDateTime(n.last.sentAt))} para ${esc((n.last.to || []).join(', '))}. <button class="link" data-act="ntf-open">Enviar de novo</button></p>`;
+      return `<p class="ntf-done">Aviso ${n.last.via === 'outlook' ? 'preparado no Outlook' : 'enviado'} ${esc(ptDateTime(n.last.sentAt))} para ${esc((n.last.to || []).join(', '))}. <button class="link" data-act="ntf-open">Enviar de novo</button></p>`;
     }
     return '';
   }
@@ -111,7 +112,7 @@
           <label class="fld"><span class="fl">Recado (opcional, em inglês)</span><textarea id="ntf-note" rows="4" placeholder="Hi, this week's report is up. The main change is…">${esc(n.note || '')}</textarea></label>
           <label class="chk"><input type="checkbox" id="ntf-figs" ${n.figs === false ? '' : 'checked'}> <span>Incluir os números principais de cada tabela</span></label>
           <label class="chk"><input type="checkbox" id="ntf-keep" checked> <span>Lembrar destinatários, nome e recado para a próxima vez</span></label>
-          <p class="hint">Sai da conta que roda o Apps Script, com o nome AME Ledger. Se a pessoa responder, a resposta vai para ${esc(A.A.email || 'você')}. Só endereços @orange.com podem receber.</p>
+          <p class="hint"><b>Copiar e abrir no Outlook</b> (recomendado): o e-mail sai da sua conta da Orange, chega na caixa de entrada e com a formatação. <b>Enviar pelo AME Ledger</b>: sai da conta do Apps Script e o filtro da Orange pode mandar para o lixo eletrônico.</p>
           <p class="err" id="ntf-err" hidden></p>
         </div>
         <div class="ntf-prev">
@@ -119,7 +120,12 @@
           <iframe id="ntf-frame" title="Prévia do e-mail" sandbox=""></iframe>
         </div>
       </div>
-      <div class="m-actions"><button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" id="ntf-send">Enviar e-mail</button></div>`, { wide: true });
+      <div class="ntf-how" id="ntf-how" hidden>
+        <strong>E-mail copiado. Falta só colar.</strong>
+        <ol><li>No Outlook, na mensagem nova que abriu, clique no corpo do e-mail.</li><li>Cole com <b>Ctrl+V</b>. A formatação vem junto.</li><li>Confira e clique em Enviar.</li></ol>
+        <p class="hint">Se o Outlook não abriu sozinho, crie uma mensagem nova, use o assunto acima e cole. <button class="link sm" data-act="ntf-copy-subj">Copiar o assunto</button></p>
+      </div>
+      <div class="m-actions"><button class="btn" data-act="modal-close">Cancelar</button><button class="btn ghost" id="ntf-send" title="Sai da conta do Apps Script. Pode cair no lixo eletrônico.">Enviar pelo AME Ledger</button><button class="btn primary" id="ntf-outlook">Copiar e abrir no Outlook</button></div>`, { wide: true });
     const read = () => ({ to: splitList($('#ntf-to').value), cc: splitList($('#ntf-cc').value), note: $('#ntf-note').value, figs: $('#ntf-figs').checked, fromName: $('#ntf-from').value.trim() });
     const paint = () => {
       const o = read(), m = build(t, o);
@@ -132,6 +138,44 @@
     $('#ntf-figs').addEventListener('change', paint);
     const me = $('[data-act=ntf-me]');
     if (me) me.addEventListener('click', e => { e.preventDefault(); $('#ntf-to').value = A.A.email; me.remove(); });
+    const check = o => {
+      const err = $('#ntf-err'), bad = o.to.concat(o.cc).filter(x => !emailRe.test(x));
+      err.hidden = true;
+      if (!o.to.length) { err.hidden = false; err.textContent = 'Coloque pelo menos um destinatário.'; $('#ntf-to').focus(); return false; }
+      if (bad.length) { err.hidden = false; err.textContent = 'Endereço inválido: ' + bad.join(', '); return false; }
+      return true;
+    };
+    const remember = (o, via) => {
+      if ($('#ntf-keep').checked) { n.to = o.to.join(', '); n.cc = o.cc.join(', '); n.note = o.note; n.fromName = o.fromName; n.figs = o.figs; }
+      n.last = { uploadedAt: live(t).meta.uploadedAt, sentAt: new Date().toISOString(), to: o.to, cc: o.cc, via };
+      A.dirty({ now: true });
+    };
+    $('#ntf-outlook').onclick = async () => {
+      const o = read();
+      if (!check(o)) return;
+      const m = build(t, Object.assign({}, o, { paste: true }));
+      const html = `<div style="font-family:'Segoe UI',Arial,Helvetica,sans-serif;">${m.card}</div>`;
+      let ok = false;
+      try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([m.text], { type: 'text/plain' }) })]); ok = true; }
+      catch (e) {
+        const box = document.createElement('div');
+        box.contentEditable = 'true'; box.style.cssText = 'position:fixed;left:-9999px;top:0';
+        box.innerHTML = html; document.body.appendChild(box);
+        const range = document.createRange(); range.selectNodeContents(box);
+        const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+        try { ok = document.execCommand('copy'); } catch (x) { ok = false; }
+        sel.removeAllRanges(); box.remove();
+      }
+      if (!ok) { const err = $('#ntf-err'); err.hidden = false; err.textContent = 'O navegador não deixou copiar. Tente de novo.'; return; }
+      const q = [['cc', o.cc.join(',')], ['subject', m.subject]].filter(x => x[1]).map(x => x[0] + '=' + encodeURIComponent(x[1])).join('&');
+      const a = document.createElement('a'); a.href = 'mailto:' + o.to.map(encodeURIComponent).join(',').replace(/%40/g, '@') + (q ? '?' + q : ''); a.style.display = 'none';
+      document.body.appendChild(a); a.click(); a.remove();
+      remember(o, 'outlook');
+      $('#ntf-how').hidden = false;
+      $('#ntf-outlook').textContent = 'Copiar de novo';
+      $('[data-act=modal-close].btn').textContent = 'Fechar';
+      A.render();
+    };
     $('#ntf-send').onclick = async () => {
       const o = read(), err = $('#ntf-err');
       const bad = o.to.concat(o.cc).filter(x => !emailRe.test(x));
@@ -142,9 +186,7 @@
       const btn = $('#ntf-send'); btn.disabled = true; btn.textContent = 'Enviando…';
       try {
         const r = await API.notify({ to: o.to, cc: o.cc, subject: m.subject, html: m.html, text: m.text, fromName: 'AME Ledger' });
-        if ($('#ntf-keep').checked) { n.to = o.to.join(', '); n.cc = o.cc.join(', '); n.note = o.note; n.fromName = o.fromName; n.figs = o.figs; }
-        n.last = { uploadedAt: live(t).meta.uploadedAt, sentAt: r.sentAt || new Date().toISOString(), to: o.to, cc: o.cc };
-        A.dirty({ now: true });
+        remember(o, 'script');
         A.closeModal();
         A.toast('E-mail enviado para ' + o.to.join(', ') + '.');
         A.render();
@@ -160,6 +202,7 @@
     const t = A.T();
     if (!t) return false;
     if (act === 'ntf-open') { open(t); return true; }
+    if (act === 'ntf-copy-subj') { const s = $('#ntf-subject'); if (s) navigator.clipboard.writeText(s.textContent).then(() => A.toast('Assunto copiado.'), () => A.toast('Não consegui copiar.', true)); return true; }
     if (act === 'ntf-skip') {
       const n = cfgOf(t), d = live(t);
       n.last = { uploadedAt: d.meta.uploadedAt, skipped: true };
