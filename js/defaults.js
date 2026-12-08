@@ -4,7 +4,7 @@ window.makeDefaultConfig = function () {
   const S = window.DEFAULT_SCHEMA;
   const id = () => Math.random().toString(36).slice(2, 9);
   return {
-    schemaVersion: 9,
+    schemaVersion: 10,
     settings: { locale: 'en-US' },
     lists: window.makeDefaultLists(),
     trackers: [
@@ -88,6 +88,15 @@ window.makeEbsView = function () {
 /* As duas tabelas do Weekly AR AME, no formato dos relatórios em Excel. */
 window.AR_AGING_ORDER = 'Not Yet Due, 1-30 days, 31-60 days, 61-90 days, 91-180 days, 181-360 days, 360+ days';
 window.AR_OVERDUE = ['91-180 days', '181-360 days', '360+ days'];
+/* Aba de gráficos do Weekly AR AME. */
+window.makeArCharts = function () {
+  return {
+    id: Math.random().toString(36).slice(2, 9), name: 'Charts', type: 'charts', source: 'Sheet1', published: true,
+    description: 'Where the open balance sits: by aging, by customer and by owner.',
+    filters: [], filterMode: 'all', kpis: [], viewerFilters: ['c:owner', 'Region'],
+    charts: { amount: 'Dollar Value', aging: 'Aging', agingOrder: window.AR_AGING_ORDER, customer: 'c:cust', customerName: 'Customer Name', owner: 'c:owner', fmt: 'usda', overdue: window.AR_OVERDUE.join(', ') }
+  };
+};
 window.makeArViews = function () {
   const id = () => Math.random().toString(36).slice(2, 9);
   return [
@@ -126,6 +135,7 @@ window.makeArViews = function () {
       },
       kpis: [],
       viewerFilters: []
-    }
+    },
+    window.makeArCharts()
   ];
 };

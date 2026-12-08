@@ -33,7 +33,7 @@
   // ---------- números-resumo de cada envio (para o gráfico) ----------
   function computeSummary(t) {
     const out = [];
-    t.views.filter(v => v.published).forEach(v => {
+    t.views.filter(v => v.published && v.type !== 'charts').forEach(v => {
       const { rows, typeOf, meta, ref } = A.viewRows(t, v, false);
       const kp = (v.kpis || []).filter(k => k.agg);
       if (kp.length) {
@@ -434,5 +434,5 @@
     const t = A.T(); S.hist[t.id].metric = e.target.value; render(t);
   });
 
-  window.Hist = { render, banner, afterUpload, backfill, restoreAll, click, pack, unpack, ensureCurrent, summary: computeSummary };
+  window.Hist = { render, banner, afterUpload, backfill, restoreAll, click, pack, unpack, ensureCurrent, summary: computeSummary, list: loadList, open: openSnapshot };
 })();

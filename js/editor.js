@@ -121,7 +121,35 @@
     if (S.ui.edMode === 'excel') return edExcel(t, v);
     return edDetail(t, v);
   }
+  function edCharts(t, v) {
+    const cols = A.columnsOf(t, v.source), meta = new Map(cols.map(c => [c.key, c]));
+    v.charts = v.charts || {};
+    const ch = v.charts, num = cols.filter(c => c.type === 'number'), txt = cols.filter(c => c.type !== 'number');
+    return `<div class="ed" data-obj="view">
+      <div class="ed-head"><h2>${esc(v.name || 'Sem nome')}</h2>
+        <div class="ed-acts"><button class="btn ghost sm" data-act="dup-view">Duplicar</button><button class="btn ghost sm danger" data-act="del-view">Excluir</button></div></div>
+      ${sec('Geral',
+        fld('Nome da aba', inp('name', v.name, { nav: 1 })) +
+        fld('Descrição para o leitor', ta('description', v.description, { ph: 'Uma frase dizendo o que os gráficos mostram' })) +
+        chk('published', v.published, 'Publicada (aparece para os leitores)', { nav: 1 }))}
+      ${sec('De onde vêm os números',
+        fld('Valor', colSel('charts.amount', ch.amount, num, { rr: 1 })) +
+        fld('Formato do valor', sel('charts.fmt', ch.fmt || 'usda', fmtOpts('number'), { rr: 1 })) +
+        fld('Aging (período em aberto)', colSel('charts.aging', ch.aging, txt, { rr: 1 })) +
+        fld('Ordem dos períodos', inp('charts.agingOrder', ch.agingOrder, { ph: 'Not Yet Due, 1-30 days, …', rr: 1 }), 'Do mais novo para o mais antigo, separados por vírgula. A cor escurece com a idade.') +
+        fld('Períodos considerados "mais de 90 dias"', inp('charts.overdue', ch.overdue, { ph: '91-180 days, 181-360 days, 360+ days', rr: 1 })) +
+        fld('Código do cliente', colSel('charts.customer', ch.customer, cols, { rr: 1 })) +
+        fld('Nome do cliente', colSel('charts.customerName', ch.customerName, txt, { rr: 1 })) +
+        fld('Dono da conta', colSel('charts.owner', ch.owner, txt, { rr: 1 })),
+        'Os gráficos somam o valor por aging, por cliente e por dono, e a tendência vem do histórico.')}
+      ${sec('Filtros', `<div class="inline">Mostrar linhas que atendem a ${sel('filterMode', v.filterMode, [['all', 'todas as condições'], ['any', 'qualquer condição']])}</div>` +
+        v.filters.map((f, i) => condRow(t, v.source, cols, 'filters.' + i, f, del('filters', i, 'Remover filtro'))).join('') +
+        addBtn('filters', { col: '', op: 'in', v: [] }, 'Adicionar filtro'), 'Só as linhas que passam por estes filtros entram nos gráficos.')}
+      ${sec('Filtros para o leitor', chipsEd('viewerFilters', v.viewerFilters, cols, meta), 'Viram menus acima dos gráficos.')}
+    </div>`;
+  }
   function edDetail(t, v) {
+    if (v.type === 'charts') return edCharts(t, v);
     const cols = A.columnsOf(t, v.source), meta = new Map(cols.map(c => [c.key, c]));
     const srcs = A.sourcesOf(t);
     let h = `<div class="ed" data-obj="view">
@@ -198,6 +226,7 @@
     return L(x.key);
   }
   function edExcel(t, v) {
+    if (v.type === 'charts') return edCharts(t, v);
     if (v.type !== 'pivot') {
       return `<div class="ed" data-obj="view">${modeSwitch()}
         <div class="ed-head"><h2>${esc(v.name || 'Sem nome')}</h2></div>
@@ -756,7 +785,7 @@
     return `
       <div class="nav-sec"><h3>Tabelas</h3>
         <ol class="nav-list">${t.views.map((v, i) => `<li class="${on('view', v.id)}">
-          <button class="nl" data-act="ed" data-kind="view" data-id="${esc(v.id)}"><span class="nl-t">${esc(v.name || 'Sem nome')}</span><span class="nl-m">${v.type === 'pivot' ? 'Resumo' : 'Lista'}${v.published ? '' : '<span class="tag">Rascunho</span>'}</span></button>
+          <button class="nl" data-act="ed" data-kind="view" data-id="${esc(v.id)}"><span class="nl-t">${esc(v.name || 'Sem nome')}</span><span class="nl-m">${v.type === 'pivot' ? 'Resumo' : v.type === 'charts' ? 'Gráficos' : 'Lista'}${v.published ? '' : '<span class="tag">Rascunho</span>'}</span></button>
           <span class="mvb"><button class="ic" data-act="mv-view" data-i="${i}" data-d="-1" aria-label="Subir">↑</button><button class="ic" data-act="mv-view" data-i="${i}" data-d="1" aria-label="Descer">↓</button></span></li>`).join('')}
         </ol><button class="btn ghost sm" data-act="new-view">Nova tabela</button></div>
       <div class="nav-sec"><h3>Dados</h3>

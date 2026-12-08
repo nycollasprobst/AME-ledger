@@ -110,6 +110,12 @@
       ((eb && eb.views) || []).forEach(v => { if (v.type === 'pivot' && !v.countLabel) v.countLabel = 'Open tickets'; });
       c.schemaVersion = 9;
     }
+    // v10: aba de gráficos no Weekly AR AME
+    if ((c.schemaVersion || 1) < 10) {
+      const ar = (c.trackers || []).find(t => t.id === 'ar');
+      if (ar && !(ar.views || []).some(v => v.type === 'charts')) ar.views.push(window.makeArCharts());
+      c.schemaVersion = 10;
+    }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });
@@ -662,6 +668,12 @@
     if (S.data[t.id] && !src) return `<div class="vb"><div class="state small"><p>The latest file has no <b>${esc(v.source)}</b> sheet. Pick another source sheet or upload a file that has it.</p></div></div>`;
     const meta = metaMap(t, v.source);
     const qfs = (v.viewerFilters || []).filter(c => meta.has(c));
+    if (v.type === 'charts') return `
+      <div class="vb ch-vb" data-vid="${esc(v.id)}" ${preview ? 'data-preview="1"' : ''}>
+        ${v.description ? `<p class="vb-desc">${esc(v.description)}</p>` : ''}
+        ${qfs.length ? `<div class="vb-tools"><div class="qf-row">${qfs.map(c => qfControl(t, v, c, meta)).join('')}</div></div>` : ''}
+        <div class="ch-root"></div>
+      </div>`;
     return `
       <div class="vb" data-vid="${esc(v.id)}" ${preview ? 'data-preview="1"' : ''}>
         ${v.description ? `<p class="vb-desc">${esc(v.description)}</p>` : ''}
@@ -713,6 +725,7 @@
   function fillView(t, v) {
     const root = $(`.vb[data-vid="${CSS.escape(v.id)}"]`);
     if (!root) return;
+    if (v.type === 'charts') { if (window.Charts) window.Charts.fill(t, v); return; }
     const { rows, typeOf, meta, ref } = viewRows(t, v);
     // indicadores
     const kp = (v.kpis || []).filter(k => k.agg);
@@ -1449,6 +1462,7 @@
       (v.filters || []).forEach(f => add(f.col)); (v.columns || []).forEach(c => add(c.col)); add(v.groupBy);
       (v.pivot.rows || []).forEach(add); add(v.pivot.colDim); (v.pivot.measures || []).forEach(m => add(m.col));
       (v.kpis || []).forEach(k => add(k.col)); (v.viewerFilters || []).forEach(add);
+      if (v.type === 'charts' && v.charts) [v.charts.amount, v.charts.aging, v.charts.customerName].forEach(add);
     });
     t.calcColumns.forEach(c => { if (c.col) used.add(c.source + '\u0001' + c.col); });
     // filtro na entrada: aplica antes de mostrar o resumo e de gravar
@@ -1520,6 +1534,7 @@
       let kept = false;
       if (window.Hist) { btn.textContent = 'Guardando no histórico…'; kept = await window.Hist.afterUpload(t, old, S.data[t.id]); }
       closeModal();
+      if (S.page) S.page[t.id] = 'latest';
       toast(`${t.name} atualizado com ${nInt(meta.rowCount)} linhas${kept ? ' e guardado no histórico' : ''}.`);
       applyPendingSupp(t);
       render();
@@ -1703,6 +1718,7 @@
       case 'copy': if (v) copyForEmail(t, v); break;
       case 'qf-clear': if (v) { (S.ui.qf[v.id] || {})[el.dataset.col] = []; refreshView(t, v, true); } break;
       default:
+        if (window.Charts && window.Charts.click(act, el, e)) break;
         if (window.Hist && window.Hist.click(act, el, e)) break;
         if (window.Notify && window.Notify.click(act, el, e)) break;
         if (window.Editor) window.Editor.click(act, el, e);
