@@ -116,6 +116,12 @@
       if (ar && !(ar.views || []).some(v => v.type === 'charts')) ar.views.push(window.makeArCharts());
       c.schemaVersion = 10;
     }
+    // v11: o gráfico por dono saiu da aba de gráficos
+    if ((c.schemaVersion || 1) < 11) {
+      const ar = (c.trackers || []).find(t => t.id === 'ar');
+      ((ar && ar.views) || []).forEach(v => { if (v.type === 'charts' && v.description === 'Where the open balance sits: by aging, by customer and by owner.') v.description = 'Where the open balance sits: by aging and by customer, and how it has moved.'; });
+      c.schemaVersion = 11;
+    }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });

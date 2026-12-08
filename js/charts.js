@@ -1,6 +1,6 @@
 /* AME Ledger — Charts tab.
    A view of type "charts" turns the tracker data into a small dashboard: headline tiles,
-   balance by aging, the trend from the history, balance by customer and by owner.
+   balance by aging, the trend from the history and balance by customer.
    Everything follows the reader filters and the aging selection at the top.
    Drawn as plain SVG so it uses the page's own colors and themes. */
 (function () {
@@ -58,8 +58,14 @@
     const selTotal = custs.reduce((s2, x) => s2 + x.total, 0);
     return { c, rows, order, sel, shownAges, byAge, custs, owns, total, overTotal, selTotal, fmt: c.fmt };
   }
-  const ageIx = (D, a) => Math.max(0, Math.min(6, Math.round(D.order.indexOf(a) * 6 / Math.max(1, D.order.length - 1))));
-  const ageFill = (D, a) => `var(--ag${ageIx(D, a)})`;
+  // Not yet due: azul. Atrasados: uma escala de vermelho, do mais claro (recente) ao mais escuro (mais antigo).
+  const notDue = a => /not yet|current|a vencer/i.test(a || '');
+  function ageFill(D, a) {
+    if (notDue(a)) return 'var(--ag-ok)';
+    const due = D.order.filter(x => !notDue(x)), i = due.indexOf(a);
+    const ix = due.length <= 1 ? 6 : 1 + Math.round(Math.max(0, i) * 5 / (due.length - 1));
+    return `var(--ag${ix})`;
+  }
 
   // ---------- shell ----------
   function shell(t, v) {
@@ -86,11 +92,6 @@
           <div class="ch-tools"><label class="ch-n">Show <select data-act="ch-n">${[10, 15, 25, 40].map(n => `<option value="${n}"${s.custN === n ? ' selected' : ''}>top ${n}</option>`).join('')}</select></label></div>
           <div class="ch-body"></div>
         </section>
-        <section class="ch-p wide" data-p="owner">
-          <header><div><h3>Balance by owner</h3><p class="ch-sub">Who holds the balance and how old it is. Click an owner to filter the whole tab.</p></div>
-            ${sw('owner', s.owner, [['stack', 'By aging'], ['mix', 'Aging mix'], ['over', 'Over 90 days'], ['table', 'Table']])}</header>
-          <div class="ch-body"></div>
-        </section>
       </div>`;
   }
 
@@ -113,7 +114,7 @@
     return `
       <div class="ch-t hero"><span>Balance in view</span><b>${esc(money(D.selTotal, D.fmt))}</b><em>${esc(scopeTxt)}, ${A.nInt(D.custs.length)} customers</em></div>
       <div class="ch-t"><span>Over 90 days</span><b>${esc(money(D.overTotal, D.fmt))}</b><em>${esc(pct(D.total ? D.overTotal / D.total : 0))} of the total balance</em>
-        <div class="ch-meter" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, D.total ? D.overTotal / D.total * 100 : 0)).toFixed(1)}%"></i></div></div>
+        <div class="ch-meter red" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, D.total ? D.overTotal / D.total * 100 : 0)).toFixed(1)}%"></i></div></div>
       <div class="ch-t"><span>Top 10 customers</span><b>${esc(pct(posSum ? top10 / posSum : 0))}</b><em>${top ? `of the balance in view. Largest: ${esc(top.name)}, ${esc(pct(top.total / posSum))}` : 'No balance in view'}</em>
         <div class="ch-meter" aria-hidden="true"><i style="width:${(posSum ? top10 / posSum * 100 : 0).toFixed(1)}%"></i></div></div>
       <div class="ch-t"><span>Credits</span><b class="${credSum < 0 ? 'neg' : ''}">${esc(money(credSum, D.fmt))}</b><em>${A.nInt(credits.length)} customer${credits.length === 1 ? '' : 's'} with a net credit balance</em></div>`;
@@ -290,11 +291,11 @@
     const rects = squarify(items.map(x => Object.assign({}, x, { area: x.v / sum * W * H })), 0, 0, W, H);
     let out = svgOpen(W, H, 'Treemap of balance by customer');
     rects.forEach(r => {
-      const share = r.v > 0 ? Math.max(0, Math.min(1, r.over / r.v)) : 0, ix = Math.round(share * 6);
-      const darkTxt = isDark() ? ix >= 3 : ix < 3;
+      const share = r.v > 0 ? Math.max(0, Math.min(1, r.over / r.v)) : 0, ix = share < 0.02 ? 0 : 1 + Math.round(share * 5);
+      const darkTxt = isDark() ? ix >= 4 : ix <= 2;
       const g = 1;
       const w = Math.max(0, r.w - 2 * g), h = Math.max(0, r.h - 2 * g);
-      out += `<rect class="ch-mk tm${r.other ? ' other' : ''}" x="${(r.x + g).toFixed(1)}" y="${(r.y + g).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="3" style="fill:var(--ag${ix})" ${r.other ? '' : `data-act="ch-cust" data-k="${esc(r.key)}"`} data-tip="${esc(r.label)}|${esc(money(r.v, D.fmt))}|${esc(pct(share, 0))} of it over 90 days"></rect>`;
+      out += `<rect class="ch-mk tm${r.other ? ' other' : ''}" x="${(r.x + g).toFixed(1)}" y="${(r.y + g).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="3" style="fill:var(${ix ? '--ag' + ix : '--ag-none'})" ${r.other ? '' : `data-act="ch-cust" data-k="${esc(r.key)}"`} data-tip="${esc(r.label)}|${esc(money(r.v, D.fmt))}|${esc(pct(share, 0))} of it over 90 days"></rect>`;
       if (w > 60 && h > 34) {
         out += tx(r.x + 8, r.y + 19, clip(r.label, w - 14), 'tm-l ' + (darkTxt ? 'ink' : 'paper'), 'start');
         out += tx(r.x + 8, r.y + 35, short(r.v, D.fmt) + (h > 52 ? '' : ''), 'tm-v ' + (darkTxt ? 'ink' : 'paper'), 'start');
@@ -302,7 +303,7 @@
       }
     });
     out += '</svg>';
-    return out + `<div class="ch-leg ch-ramp"><span>Share of the balance over 90 days</span><span class="ramp">${[0, 1, 2, 3, 4, 5, 6].map(i => `<i style="background:var(--ag${i})"></i>`).join('')}</span><span class="ramp-l"><em>0%</em><em>100%</em></span></div>`;
+    return out + `<div class="ch-leg ch-ramp"><span>Share of the balance over 90 days</span><span class="ramp">${['--ag-none', '--ag1', '--ag2', '--ag3', '--ag4', '--ag5', '--ag6'].map(c => `<i style="background:var(${c})"></i>`).join('')}</span><span class="ramp-l"><em>0%</em><em>100%</em></span></div>`;
   }
   function squarify(items, x, y, w, h) {
     const out = [];
@@ -320,36 +321,6 @@
     }
     if (row.length) layout(row);
     return out;
-  }
-
-  // ---------- owners ----------
-  function drawOwner(D, W, s) {
-    const os = D.owns;
-    if (!os.length) return `<p class="ch-empty">No balance for the aging periods in view.</p>`;
-    if (s.owner === 'table') return table(['Owner', 'Customers', 'Balance', 'Over 90 days', 'Share'], os.map(o => [o.name, A.nInt(o.n.size), money(o.total, D.fmt), money(o.over, D.fmt), pct(D.selTotal ? o.total / D.selTotal : 0)]));
-    if (s.owner === 'over') {
-      const items = os.map(o => ({ key: o.key, label: o.name, total: o.over, by: {}, tip: `${o.name}|Over 90 days: ${money(o.over, D.fmt)}|${pct(o.total ? o.over / o.total : 0)} of their balance` })).filter(x => x.total).sort((a, b) => b.total - a.total);
-      return items.length ? hbars(D, W, items, false, 'ch-owner', 'Balance over 90 days by owner') : `<p class="ch-empty">Nothing over 90 days in view.</p>`;
-    }
-    if (s.owner === 'mix') {
-      const rowH = 28, barH = 16, lw = Math.min(230, Math.max(110, W * 0.3)), x0 = lw + 10, x1 = W - 54, H = 8 + os.length * rowH + 8;
-      let out = svgOpen(W, H, 'Aging mix by owner');
-      os.forEach((o, i) => {
-        const yc = 8 + i * rowH + rowH / 2, y = yc - barH / 2;
-        const segs = D.shownAges.map(a => ({ a, val: Math.max(0, o.by[a] || 0) })).filter(x => x.val), sum = segs.reduce((a, x) => a + x.val, 0);
-        out += `<rect class="ch-hit" x="0" y="${(yc - rowH / 2).toFixed(1)}" width="${W}" height="${rowH}" data-act="ch-owner" data-k="${esc(o.key)}" data-tip="${esc(o.name)}|Balance: ${esc(money(o.total, D.fmt))}|Over 90 days: ${esc(pct(o.total ? o.over / o.total : 0, 0))}"></rect>`;
-        out += tx(lw, yc + 4, clip(o.name, lw), 'ch-y', 'end');
-        let xx = x0;
-        segs.forEach((sg, j) => {
-          const w = sg.val / sum * (x1 - x0) - (j < segs.length - 1 ? 2 : 0);
-          if (w > 0) out += `<path class="ch-mk" d="${roundedBar(xx, y, w, barH, j === segs.length - 1 ? 4 : j === 0 ? 0 : 0, 'right')}" style="fill:${ageFill(D, sg.a)}" data-act="ch-owner" data-k="${esc(o.key)}" data-tip="${esc(o.name)}|${esc(sg.a)}: ${esc(pct(sg.val / sum))}|${esc(money(sg.val, D.fmt))}"></path>`;
-          xx += sg.val / sum * (x1 - x0);
-        });
-        out += tx(W - 2, yc + 4, pct(o.total ? o.over / o.total : 0, 0), 'ch-v', 'end');
-      });
-      return out + '</svg>' + legendAges(D, D.shownAges) + `<p class="ch-note">Each bar is 100% of the owner's positive balance. The number on the right is the share over 90 days.</p>`;
-    }
-    return hbars(D, W, os.map(o => ({ key: o.key, label: o.name, total: o.total, by: o.by, tip: `${o.name}|${money(o.total, D.fmt)}|${o.n.size} customers, ${money(o.over, D.fmt)} over 90 days` })), true, 'ch-owner', 'Balance by owner and aging');
   }
 
   // ---------- trend (from the history) ----------
@@ -439,7 +410,6 @@
     const w = sel => { const b = box.querySelector(`[data-p="${sel}"] .ch-body`); return Math.max(260, Math.floor(b.clientWidth)); };
     box.querySelector('[data-p="aging"] .ch-body').innerHTML = drawAging(D, w('aging'), s);
     box.querySelector('[data-p="cust"] .ch-body').innerHTML = drawCust(D, w('cust'), s, t, v);
-    box.querySelector('[data-p="owner"] .ch-body').innerHTML = drawOwner(D, w('owner'), s);
     box.querySelector('[data-p="cust"] .ch-tools').hidden = s.cust === 'cum';
     paintTrend(t, v, box);
   }
@@ -546,13 +516,6 @@
       paint(t, v, box); return true;
     }
     if (act === 'ch-cust') { drillCustomer(t, v, el.dataset.k); return true; }
-    if (act === 'ch-owner') {
-      const c = cfgOf(v);
-      S.ui.qf[v.id] = S.ui.qf[v.id] || {};
-      const curSel = S.ui.qf[v.id][c.owner] || [];
-      S.ui.qf[v.id][c.owner] = curSel.length === 1 && curSel[0] === el.dataset.k ? [] : [el.dataset.k];
-      A.render(); return true;
-    }
     if (act === 'ch-snap') { if (window.Hist && window.Hist.open) window.Hist.open(t, el.dataset.id); return true; }
     return true;
   }

@@ -616,14 +616,18 @@ th.num .th-in { justify-content: center; }
 
 /* ================= Charts tab ================= */
 :root {
-  /* aging: one neutral hue, newer = lighter, older = darker (validated as an ordinal ramp on both surfaces) */
-  --ag0: light-dark(#a3adb6, #56616b);
-  --ag1: light-dark(#8b97a1, #6d7983);
-  --ag2: light-dark(#73808b, #86919b);
-  --ag3: light-dark(#5c6974, #9fa9b2);
-  --ag4: light-dark(#45515b, #b9c1c8);
-  --ag5: light-dark(#2d3841, #d4dadf);
-  --ag6: light-dark(#0b0f12, #f3f5f6);
+  /* aging: not yet due in blue; past due on one red ramp, light (recent) to dark (oldest).
+     Both ramps validated as ordinal on the light and dark surfaces. */
+  --c-main: light-dark(#257de0, #338ced);
+  --ag-ok: light-dark(#257de0, #338ced);
+  --ag-none: light-dark(#c9d1d8, #3d454d);
+  --ag0: var(--ag-ok);
+  --ag1: light-dark(#f2a383, #94392a);
+  --ag2: light-dark(#ec8462, #b2432f);
+  --ag3: light-dark(#e2643f, #cf5036);
+  --ag4: light-dark(#cc4526, #e9603f);
+  --ag5: light-dark(#a7311a, #fb7d5c);
+  --ag6: light-dark(#7a1f10, #ffa286);
 }
 .ch-root { position: relative; display: grid; gap: 16px; }
 .ch-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -647,7 +651,8 @@ th.num .th-in { justify-content: center; }
 .ch-t.hero span, .ch-t.hero em { color: #c3cbd2; }
 .ch-t.hero b { font-size: 34px; }
 .ch-meter { height: 6px; background: var(--rule-2); border-radius: 3px; margin-top: 8px; overflow: hidden; }
-.ch-meter i { display: block; height: 100%; background: var(--ink); border-radius: 3px; }
+.ch-meter i { display: block; height: 100%; background: var(--c-main); border-radius: 3px; }
+.ch-meter.red i { background: var(--ag4); }
 
 .ch-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .ch-p { border: 1px solid var(--rule); padding: 16px 18px 18px; display: grid; gap: 12px; align-content: start; min-width: 0; }
@@ -676,25 +681,25 @@ th.num .th-in { justify-content: center; }
 .ch-svg .ch-ax { font-size: 10.5px; }
 .ch-svg .ch-grid { stroke: var(--rule-2); stroke-width: 1; }
 .ch-svg .ch-grid.zero { stroke: var(--rule); }
-.ch-mk { fill: var(--ink); transition: opacity .12s; cursor: pointer; }
+.ch-mk { fill: var(--c-main); transition: opacity .12s; cursor: pointer; }
 .ch-mk.neg { fill: var(--red); }
 .ch-mk.dim { opacity: .28; }
 .ch-mk.hover { opacity: .78; }
-.ch-mk.tr { fill: var(--ag3); cursor: default; }
-.ch-mk.tr.last { fill: var(--ink); }
+.ch-mk.tr { fill: color-mix(in srgb, var(--c-main) 45%, var(--panel)); cursor: default; }
+.ch-mk.tr.last { fill: var(--c-main); }
 .ch-mk.tm { stroke: none; }
 .ch-mk.tm.other { cursor: default; }
 .ch-hit { fill: transparent; cursor: pointer; }
 .ch-cumhit { cursor: crosshair; }
-.ch-line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.ch-area { fill: var(--ink); opacity: .07; }
+.ch-line { fill: none; stroke: var(--c-main); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ch-area { fill: var(--c-main); opacity: .12; }
 .ch-even { stroke: var(--rule); stroke-dasharray: 4 4; }
-.ch-dot { fill: var(--panel); stroke: var(--ink); stroke-width: 2; }
-.ch-dot.last { fill: var(--ink); }
+.ch-dot { fill: var(--panel); stroke: var(--c-main); stroke-width: 2; }
+.ch-dot.last { fill: var(--c-main); }
 .ch-ref { stroke: var(--ink); stroke-dasharray: 3 3; }
 .ch-svg .ch-ref-l { fill: var(--ink); font-size: 12px; font-weight: 600; }
 .ch-cross { stroke: var(--ink-2); stroke-width: 1; }
-.ch-crossdot { fill: var(--ink); stroke: var(--panel); stroke-width: 2; }
+.ch-crossdot { fill: var(--c-main); stroke: var(--panel); stroke-width: 2; }
 .ch-svg .ch-dn-v { font-family: var(--f-disp); font-size: 22px; font-weight: 700; fill: var(--ink); }
 .ch-svg .ch-dn-l { font-size: 11px; }
 .ch-svg .tm-l { font-size: 12px; font-weight: 600; }

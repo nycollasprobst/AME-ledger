@@ -4,7 +4,7 @@ window.makeDefaultConfig = function () {
   const S = window.DEFAULT_SCHEMA;
   const id = () => Math.random().toString(36).slice(2, 9);
   return {
-    schemaVersion: 10,
+    schemaVersion: 11,
     settings: { locale: 'en-US' },
     lists: window.makeDefaultLists(),
     trackers: [
@@ -92,7 +92,7 @@ window.AR_OVERDUE = ['91-180 days', '181-360 days', '360+ days'];
 window.makeArCharts = function () {
   return {
     id: Math.random().toString(36).slice(2, 9), name: 'Charts', type: 'charts', source: 'Sheet1', published: true,
-    description: 'Where the open balance sits: by aging, by customer and by owner.',
+    description: 'Where the open balance sits: by aging and by customer, and how it has moved.',
     filters: [], filterMode: 'all', kpis: [], viewerFilters: ['c:owner', 'Region'],
     charts: { amount: 'Dollar Value', aging: 'Aging', agingOrder: window.AR_AGING_ORDER, customer: 'c:cust', customerName: 'Customer Name', owner: 'c:owner', fmt: 'usda', overdue: window.AR_OVERDUE.join(', ') }
   };
