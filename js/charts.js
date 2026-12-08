@@ -10,7 +10,7 @@
 
   const NS = 'http://www.w3.org/2000/svg';
   const st = v => { S.ui.ch = S.ui.ch || {}; return (S.ui.ch[v.id] = S.ui.ch[v.id] || { aging: 'col', cust: 'bars', custN: 15, owner: 'stack', trend: 'line', trendMode: 'month', ages: 'default' }); };
-  const cfgOf = v => Object.assign({ amount: 'Dollar Value', aging: 'Aging', agingOrder: window.AR_AGING_ORDER || '', customer: 'c:cust', customerName: 'Customer Name', owner: 'c:owner', fmt: 'usda', overdue: (window.AR_OVERDUE || []).join(', '), startWith: 'due' }, v.charts || {});
+  const cfgOf = v => Object.assign({ amount: 'Dollar Value', aging: 'Aging', agingOrder: window.AR_AGING_ORDER || '', customer: 'c:cust', customerName: 'Customer Name', owner: 'c:owner', fmt: 'usda', overdue: (window.AR_OVERDUE || []).join(', '), startWith: 'all' }, v.charts || {});
   const list = s => (Array.isArray(s) ? s : String(s || '').split(',')).map(x => String(x).trim()).filter(Boolean);
   const isDark = () => document.documentElement.dataset.theme === 'dark';
 
@@ -80,7 +80,7 @@
       <div class="ch-tiles"></div>
       <div class="ch-grid">
         <section class="ch-p" data-p="aging">
-          <header><div><h3>Balance by aging</h3><p class="ch-sub">How long the open balance has been pending. Click a period to focus the charts below on it.</p></div>
+          <header><div><h3>Balance by aging</h3><p class="ch-sub">How long the open balance has been pending. Choose the periods at the top; click a bar to keep only that period.</p></div>
             ${sw('aging', s.aging, [['col', 'Columns'], ['donut', 'Donut'], ['strip', 'Share'], ['table', 'Table']])}</header>
           <div class="ch-body"></div>
         </section>
@@ -149,8 +149,11 @@
 
   // ---------- aging ----------
   function drawAging(D, W, s) {
-    const items = D.order.map(a => ({ a, v: D.byAge.get(a) || 0, on: !D.sel || D.sel.includes(a) }));
-    if (s.aging === 'table') return table(['Aging', 'Balance', 'Share'], items.map(x => [x.a || E.EMPTY_LABEL, money(x.v, D.fmt), pct(D.total ? x.v / D.total : 0)]), ['Total', money(D.total, D.fmt), '100%']);
+    // só os períodos escolhidos no topo; a escala e as porcentagens se ajustam a eles
+    const items = D.shownAges.map(a => ({ a, v: D.byAge.get(a) || 0, on: true }));
+    const TOT = items.reduce((t, x) => t + x.v, 0);
+    if (!items.length) return `<p class="ch-empty">No aging period selected.</p>`;
+    if (s.aging === 'table') return table(['Aging', 'Balance', 'Share'], items.map(x => [x.a || E.EMPTY_LABEL, money(x.v, D.fmt), pct(TOT ? x.v / TOT : 0)]), ['Total', money(TOT, D.fmt), '100%']);
     if (s.aging === 'donut') {
       const pos = items.filter(x => x.v > 0), sum = pos.reduce((a, x) => a + x.v, 0);
       const neg = items.filter(x => x.v < 0);
@@ -163,12 +166,12 @@
         if (s1 <= s0) return;
         const large = s1 - s0 > Math.PI ? 1 : 0;
         const p = (rad, an) => `${(cx + rad * Math.cos(an)).toFixed(2)},${(cy + rad * Math.sin(an)).toFixed(2)}`;
-        arcs += `<path class="ch-mk${x.on ? '' : ' dim'}" d="M${p(R, s0)}A${R},${R} 0 ${large} 1 ${p(R, s1)}L${p(r, s1)}A${r},${r} 0 ${large} 0 ${p(r, s0)}Z" style="fill:${ageFill(D, x.a)}" data-act="ch-age" data-a="${esc(x.a)}" data-tip="${esc(x.a)}|${esc(money(x.v, D.fmt))}|${esc(pct(D.total ? x.v / D.total : 0))} of the total balance"></path>`;
+        arcs += `<path class="ch-mk${x.on ? '' : ' dim'}" d="M${p(R, s0)}A${R},${R} 0 ${large} 1 ${p(R, s1)}L${p(r, s1)}A${r},${r} 0 ${large} 0 ${p(r, s0)}Z" style="fill:${ageFill(D, x.a)}" data-act="ch-age" data-a="${esc(x.a)}" data-tip="${esc(x.a)}|${esc(money(x.v, D.fmt))}|${esc(pct(TOT ? x.v / TOT : 0))} of the balance shown"></path>`;
       });
-      const center = `${tx(cx, cy - 4, short(D.total, D.fmt), 'ch-dn-v', 'middle')}${tx(cx, cy + 14, 'total balance', 'ch-dn-l', 'middle')}`;
-      const lg = `<ul class="ch-dleg">${items.map(x => `<li class="${x.on ? '' : 'dim'}"><i style="background:${ageFill(D, x.a)}"></i><span>${esc(x.a || E.EMPTY_LABEL)}</span><b class="${x.v < 0 ? 'neg' : ''}">${esc(short(x.v, D.fmt))}</b><em class="${x.v < 0 ? 'neg' : ''}">${esc(pct(D.total ? x.v / D.total : 0))}</em></li>`).join('')}</ul>`;
+      const center = `${tx(cx, cy - 4, short(TOT, D.fmt), 'ch-dn-v', 'middle')}${tx(cx, cy + 14, D.sel ? 'balance shown' : 'total balance', 'ch-dn-l', 'middle')}`;
+      const lg = `<ul class="ch-dleg">${items.map(x => `<li class="${x.on ? '' : 'dim'}"><i style="background:${ageFill(D, x.a)}"></i><span>${esc(x.a || E.EMPTY_LABEL)}</span><b class="${x.v < 0 ? 'neg' : ''}">${esc(short(x.v, D.fmt))}</b><em class="${x.v < 0 ? 'neg' : ''}">${esc(pct(TOT ? x.v / TOT : 0))}</em></li>`).join('')}</ul>`;
       return `<div class="ch-donut">${svgOpen(2 * R + 8, H, 'Balance by aging, donut')}${arcs}${center}</svg>${lg}</div>` +
-        (neg.length ? `<p class="ch-note">Percentages are of the total balance. ${neg.map(x => esc(x.a)).join(', ')} ${neg.length > 1 ? 'have' : 'has'} a negative balance (credits), so ${neg.length > 1 ? 'they have' : 'it has'} no slice in the donut.</p>` : '');
+        (neg.length ? `<p class="ch-note">Percentages are of the balance shown. ${neg.map(x => esc(x.a)).join(', ')} ${neg.length > 1 ? 'have' : 'has'} a negative balance (credits), so ${neg.length > 1 ? 'they have' : 'it has'} no slice in the donut.</p>` : '');
     }
     if (s.aging === 'strip') {
       const pos = items.filter(x => x.v > 0), sum = pos.reduce((a, x) => a + x.v, 0);
@@ -184,7 +187,7 @@
       const over = list(D.c.overdue);
       let cut = 0, found = false;
       for (const x of pos) { if (over.includes(x.a)) { found = true; break; } cut += x.v / sum * W; }
-      if (found) out += `<line x1="${cut.toFixed(1)}" x2="${cut.toFixed(1)}" y1="${y - 4}" y2="${y + h + 22}" class="ch-ref"/>${tx(Math.min(cut + 6, W - 4), y + h + 20, 'Over 90 days: ' + pct(D.overTotal / (sum || 1)), 'ch-ref-l', cut + 6 > W - 140 ? 'end' : 'start')}`;
+      if (found) out += `<line x1="${cut.toFixed(1)}" x2="${cut.toFixed(1)}" y1="${y - 4}" y2="${y + h + 22}" class="ch-ref"/>${tx(Math.min(cut + 6, W - 4), y + h + 20, 'Over 90 days: ' + pct(items.filter(x => list(D.c.overdue).includes(x.a)).reduce((t, x) => t + x.v, 0) / (sum || 1)), 'ch-ref-l', cut + 6 > W - 140 ? 'end' : 'start')}`;
       return out + '</svg>' + legendAges(D, pos.map(x => x.a));
     }
     // colunas
@@ -196,8 +199,8 @@
     niceTicks(min, max, 4).forEach(tk => { out += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(tk).toFixed(1)}" y2="${y(tk).toFixed(1)}" class="ch-grid${tk === 0 ? ' zero' : ''}"/>`; });
     items.forEach((x, i) => {
       const cx = pad.l + slot * i + slot / 2, y0 = y(0), y1 = y(x.v), top = Math.min(y0, y1), hh = Math.max(1, Math.abs(y1 - y0));
-      out += `<path class="ch-mk${x.on ? '' : ' dim'}" d="${roundedBar(cx - bw / 2, top, bw, hh, 4, x.v < 0 ? 'bottom' : 'top')}" style="fill:${ageFill(D, x.a)}" data-act="ch-age" data-a="${esc(x.a)}" data-tip="${esc(x.a)}|${esc(money(x.v, D.fmt))}|${esc(pct(D.total ? x.v / D.total : 0))} of the total"></path>`;
-      out += `<rect class="ch-hit" x="${(pad.l + slot * i).toFixed(1)}" y="${pad.t}" width="${slot.toFixed(1)}" height="${H - pad.t - pad.b}" data-act="ch-age" data-a="${esc(x.a)}" data-tip="${esc(x.a)}|${esc(money(x.v, D.fmt))}|${esc(pct(D.total ? x.v / D.total : 0))} of the total"></rect>`;
+      out += `<path class="ch-mk${x.on ? '' : ' dim'}" d="${roundedBar(cx - bw / 2, top, bw, hh, 4, x.v < 0 ? 'bottom' : 'top')}" style="fill:${ageFill(D, x.a)}" data-act="ch-age" data-a="${esc(x.a)}" data-tip="${esc(x.a)}|${esc(money(x.v, D.fmt))}|${esc(pct(TOT ? x.v / TOT : 0))} of the balance shown"></path>`;
+      out += `<rect class="ch-hit" x="${(pad.l + slot * i).toFixed(1)}" y="${pad.t}" width="${slot.toFixed(1)}" height="${H - pad.t - pad.b}" data-act="ch-age" data-a="${esc(x.a)}" data-tip="${esc(x.a)}|${esc(money(x.v, D.fmt))}|${esc(pct(TOT ? x.v / TOT : 0))} of the balance shown"></rect>`;
       out += tx(cx, x.v < 0 ? top + hh + 13 : top - 6, short(x.v, D.fmt), 'ch-v' + (x.on ? '' : ' dim'), 'middle');
       const words = (x.a || E.EMPTY_LABEL).split(' ');
       out += tx(cx, H - pad.b + 16, slot < 70 && words.length > 1 ? words[0] : (x.a || E.EMPTY_LABEL), 'ch-x' + (x.on ? '' : ' dim'), 'middle');
@@ -539,7 +542,7 @@
       const a = el.dataset.a;
       let cur = s.ages ? s.ages.slice() : D.order.slice();
       // clicar no gráfico com tudo selecionado foca só naquele período
-      if (!s.ages && el.closest('svg')) cur = [a];
+      if (el.closest('svg')) cur = s.ages && s.ages.length === 1 && s.ages[0] === a ? D.order.slice() : [a]; // clicar na barra: só aquele período (de novo: volta a todos)
       else if (cur.includes(a)) cur = cur.filter(x => x !== a); else cur.push(a);
       s.ages = !cur.length || cur.length === D.order.length ? null : cur;
       paint(t, v, box); return true;

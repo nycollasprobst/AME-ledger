@@ -138,7 +138,7 @@
         fld('Aging (período em aberto)', colSel('charts.aging', ch.aging, txt, { rr: 1 })) +
         fld('Ordem dos períodos', inp('charts.agingOrder', ch.agingOrder, { ph: 'Not Yet Due, 1-30 days, …', rr: 1 }), 'Do mais novo para o mais antigo, separados por vírgula. A cor escurece com a idade.') +
         fld('Períodos considerados "mais de 90 dias"', inp('charts.overdue', ch.overdue, { ph: '91-180 days, 181-360 days, 360+ days', rr: 1 })) +
-        fld('Ao abrir a aba, mostrar', sel('charts.startWith', ch.startWith || 'due', [['due', 'Só atrasados (tudo menos Not Yet Due)'], ['all', 'Todos os períodos'], ['over', 'Só mais de 90 dias']], { rr: 1 }), 'O leitor pode trocar nos botões "Aging in view".') +
+        fld('Ao abrir a aba, mostrar', sel('charts.startWith', ch.startWith || 'all', [['all', 'Todos os períodos'], ['due', 'Só atrasados (tudo menos Not Yet Due)'], ['over', 'Só mais de 90 dias']], { rr: 1 }), 'O leitor pode trocar nos botões "Aging in view".') +
         fld('Código do cliente', colSel('charts.customer', ch.customer, cols, { rr: 1 })) +
         fld('Nome do cliente', colSel('charts.customerName', ch.customerName, txt, { rr: 1 })) +
         fld('Dono da conta', colSel('charts.owner', ch.owner, txt, { rr: 1 })),
