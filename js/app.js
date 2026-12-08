@@ -1,0 +1,1326 @@
+/* AME Ledger — app: state, loading, reader view (trackers and tables), file upload and export. */
+(function () {
+  'use strict';
+  const E = window.Engine, A = window.API;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+  const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+
+  const S = {
+    cfg: null, ver: 0, ready: false, mode: 'view', devOk: false, tid: null,
+    vid: {}, data: {}, loading: {}, loadErr: {}, cache: new Map(),
+    ui: { q: {}, qf: {}, sort: {}, limit: {}, collapsed: {} },
+    edit: { kind: 'view', id: null }, save: A.isLocal ? 'local' : 'idle', saveTimer: null, pivots: {}
+  };
+
+  // ================= helpers de configuração =================
+  function trackers() { return S.cfg ? S.cfg.trackers : []; }
+  function T(id) { return trackers().find(t => t.id === (id || S.tid)); }
+  function locale() { return (S.cfg && S.cfg.settings && S.cfg.settings.locale) || 'pt-BR'; }
+
+  function normView(v, t) {
+    const d = {
+      id: uid(), name: 'New table', type: 'list', source: t.defaultSource || sourcesOf(t)[0] || '', published: false, description: '',
+      filters: [], filterMode: 'all', columns: [], sort: [], groupBy: '', cond: [], kpis: [], viewerFilters: [],
+      pivot: { layout: 'flat', rows: [], labels: {}, attrs: [], colDim: '', colOrder: '', measures: [{ agg: 'count', col: '', label: 'Rows', fmt: 'int' }], sortBy: 'label', sortDir: 'asc', topN: 0, topOther: false, heat: false, totalLabel: '', totalRow: 'all', cond: [], detail: [] }
+    };
+    for (const k in d) if (v[k] === undefined) v[k] = d[k];
+    for (const k in d.pivot) if (v.pivot[k] === undefined) v.pivot[k] = d.pivot[k];
+    return v;
+  }
+  function normConfig(c) {
+    const def = window.makeDefaultConfig();
+    c.settings = c.settings || def.settings;
+    // v2: o Weekly AR AME passa a ter as tabelas "All AME accounts" e "TOP 20 AME"
+    if ((c.schemaVersion || 1) < 2) {
+      const ar = (c.trackers || []).find(t => t.id === 'ar');
+      if (ar) {
+        ar.views = (ar.views || []).filter(v => !['Balance by Credit Controller', 'Items over 90 days'].includes(v.name));
+        if (!ar.views.some(v => v.name === 'All AME accounts')) ar.views = window.makeArViews().concat(ar.views);
+        ar.calcColumns = (ar.calcColumns || []).filter(x => x.id !== 'faixa');
+        if (!ar.calcColumns.some(x => x.id === 'cust')) ar.calcColumns.unshift(def.trackers[0].calcColumns[0]);
+      }
+      c.schemaVersion = 2;
+    }
+    // v3: lista "Account owner" (cruzada pelo IC01) e arquivo de apoio "CARA report" no EBs on HOLD
+    if (!c.lists || typeof c.lists !== 'object' || Array.isArray(c.lists)) c.lists = window.makeDefaultLists();
+    if (!c.lists.owners) c.lists.owners = window.makeDefaultLists().owners;
+    if ((c.schemaVersion || 1) < 3) {
+      const ar = (c.trackers || []).find(t => t.id === 'ar');
+      if (ar) {
+        ar.calcColumns = ar.calcColumns || [];
+        if (!ar.calcColumns.some(x => x.id === 'owner')) ar.calcColumns.push(JSON.parse(JSON.stringify(window.AR_OWNER_CALC)));
+        (ar.views || []).forEach(v => {
+          if (v.pivot && v.pivot.attrs) v.pivot.attrs.forEach(a => { if (a.col === 'Credit Controller' && /OTC/i.test(a.label || '')) a.col = 'c:owner'; });
+          if (['All AME accounts'].includes(v.name)) v.viewerFilters = (v.viewerFilters || []).map(x => x === 'Credit Controller' ? 'c:owner' : x);
+        });
+      }
+      const eb = (c.trackers || []).find(t => t.id === 'ebs');
+      if (eb) {
+        eb.suppFiles = eb.suppFiles || [];
+        if (!eb.suppFiles.some(x => x.id === 'cara')) eb.suppFiles.push(window.makeCaraDef());
+        const ot = (eb.views || []).find(v => v.name === 'Open tickets' && v.type === 'list');
+        if (ot && !ot.columns.some(x => x.col === 'x:cara:Creator')) ot.columns.splice(Math.min(4, ot.columns.length), 0, { col: 'x:cara:Creator', label: 'Opened by' });
+      }
+      c.schemaVersion = 3;
+    }
+    // v4: EBs on HOLD no formato do report (Reference, IC01, IC01 Name, Aging, Total, EB creator, Account owner, Comments)
+    if ((c.schemaVersion || 1) < 4) {
+      const eb = (c.trackers || []).find(t => t.id === 'ebs');
+      if (eb) {
+        eb.calcColumns = eb.calcColumns || [];
+        if (!eb.calcColumns.some(x => x.id === 'owner')) eb.calcColumns.push(JSON.parse(JSON.stringify(window.EBS_OWNER_CALC)));
+        const obs = (eb.manualColumns || []).find(m => m.id === 'obs');
+        if (obs && obs.label === 'Note') obs.label = 'Comments';
+        eb.views = (eb.views || []).filter(v => !(v.name === 'Tickets by analyst' && v.type === 'pivot') && !(v.name === 'Open tickets' && v.type === 'list'));
+        if (!eb.views.some(v => v.name === 'Open tickets')) eb.views.unshift(window.makeEbsView());
+      }
+      c.schemaVersion = 4;
+    }
+    def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
+    c.trackers.forEach(t => {
+      ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });
+      t.schema = t.schema || {}; t.typeOverrides = t.typeOverrides || {};
+      if (!t.headerRow) t.headerRow = t.id === 'ebs' ? 3 : 1;
+      if (!t.ignoreSheets) t.ignoreSheets = t.id === 'ar' ? ['Fusion'] : [];
+      if (t.updateDay === undefined) t.updateDay = t.id === 'ar' ? 1 : t.id === 'ebs' ? 5 : '';
+      Object.keys(t.schema).forEach(k => { if (isIgnored(t, k)) delete t.schema[k]; });
+      const first = Object.keys(t.schema)[0] || 'Sheet1';
+      if (!t.defaultSource || isIgnored(t, t.defaultSource)) t.defaultSource = first;
+      t.views.forEach(v => { normView(v, t); if (isIgnored(t, v.source)) v.source = t.defaultSource; });
+      t.calcColumns.concat(t.manualColumns).forEach(c => { if (isIgnored(t, c.source)) c.source = t.defaultSource; });
+    });
+    return c;
+  }
+
+  function isIgnored(t, name) { return (t.ignoreSheets || []).some(p => p && String(name).toLowerCase().startsWith(String(p).toLowerCase())); }
+  function sourcesOf(t) {
+    const set = new Set(Object.keys(t.schema || {}));
+    const d = S.data[t.id];
+    if (d && d.sources) d.sources.forEach(s => set.add(s.source));
+    return [...set];
+  }
+  function srcData(t, source) { const d = S.data[t.id]; return d && d.sources ? d.sources.find(s => s.source === source) : null; }
+  function colTypes(t, source) {
+    const src = srcData(t, source);
+    return Object.assign({}, (t.schema[source] || {}).types, src ? src.types : {}, t.typeOverrides[source] || {});
+  }
+  function columnsOf(t, source) {
+    const src = srcData(t, source);
+    const raw = src ? src.columns : ((t.schema[source] || {}).columns || []);
+    const types = colTypes(t, source);
+    const list = raw.map(c => ({ key: c, label: c, type: types[c] || 'text', kind: 'raw' }));
+    t.calcColumns.filter(c => c.source === source).forEach(c => list.push({ key: 'c:' + c.id, label: c.label || 'Calculated', type: E.calcType(c), kind: 'calc' }));
+    t.manualColumns.filter(m => m.source === source).forEach(m => list.push({ key: 'm:' + m.id, label: m.label || 'Manual', type: 'text', kind: 'manual' }));
+    (t.suppFiles || []).filter(f => f.source === source).forEach(f => (f.bring || []).forEach(col => list.push({ key: suppKey(f, col), label: col + ' (' + f.name + ')', type: 'text', kind: 'supp' })));
+    return list;
+  }
+  function suppKey(f, col) { return 'x:' + f.id + ':' + col; }
+  function metaMap(t, source) { return new Map(columnsOf(t, source).map(c => [c.key, c])); }
+  function labelOf(meta, key) { const m = meta.get(key); return m ? m.label : key; }
+
+  function refDate(d) {
+    if (d && d.meta && d.meta.uploadedAt) { const x = new Date(d.meta.uploadedAt); if (!isNaN(x)) return new Date(x.getFullYear(), x.getMonth(), x.getDate()); }
+    return today();
+  }
+  function orderHints(t, source) {
+    const o = {};
+    t.calcColumns.filter(c => c.source === source && c.type === 'bucket').forEach(c => { o['c:' + c.id] = E.bucketLabels(c); });
+    return o;
+  }
+
+  /** Linhas tipadas + calculadas + manuais (com cache). */
+  function rowsOf(t, source) {
+    const d = S.data[t.id];
+    const src = srcData(t, source);
+    if (!src) return [];
+    const calcDefs = t.calcColumns.filter(c => c.source === source);
+    const mans = t.manualColumns.filter(m => m.source === source);
+    const supps = (t.suppFiles || []).filter(f => f.source === source);
+    const sig = [d._v || 0, d._nv || 0, S.listV || 0, JSON.stringify(calcDefs), JSON.stringify(mans), JSON.stringify(supps.map(f => [f.id, f.matchCol, f.bring])), JSON.stringify(t.typeOverrides[source] || {})].join('|');
+    const key = t.id + '|' + source;
+    const hit = S.cache.get(key);
+    if (hit && hit.sig === sig) return hit.rows;
+    const types = colTypes(t, source), cols = src.columns, ref = refDate(d);
+    const ctx = { lists: S.cfg.lists || {} };
+    const calcs = calcDefs.map(def => ['c:' + def.id, E.makeCalc(def, def.ref === 'today' ? today() : ref, ctx)]);
+    const sp = [];
+    supps.forEach(f => (f.bring || []).forEach(col => sp.push([suppKey(f, col), f.matchCol, (d.notes || {})[suppKey(f, col)] || {}])));
+    const notes = d.notes || {};
+    const rows = src.rows.map(arr => {
+      const o = {};
+      for (let i = 0; i < cols.length; i++) o[cols[i]] = E.coerce(arr[i], types[cols[i]]);
+      for (const [k, f] of calcs) o[k] = f(o);
+      for (const [k, mc, store] of sp) { const kv = E.normKey(o[mc]); o[k] = kv && store[kv] !== undefined ? store[kv] : null; }
+      for (const m of mans) { const kv = o[m.keyColumn]; const n = notes[m.id] || {}; o['m:' + m.id] = kv === null || kv === undefined ? null : (n[String(kv)] !== undefined ? n[String(kv)] : null); }
+      return o;
+    });
+    S.cache.set(key, { sig, rows });
+    return rows;
+  }
+
+  function viewRows(t, v, viewer) {
+    const meta = metaMap(t, v.source);
+    const typeOf = k => (meta.get(k) || {}).type || 'text';
+    const ref = refDate(S.data[t.id]);
+    let rows = E.applyFilters(rowsOf(t, v.source), v.filters, v.filterMode, typeOf, ref);
+    if (viewer !== false) {
+      const qf = S.ui.qf[v.id] || {};
+      for (const col in qf) if (qf[col] && qf[col].length) rows = E.applyFilters(rows, [{ col, op: 'in', v: qf[col] }], 'all', typeOf, ref);
+      const q = (S.ui.q[v.id] || '').trim().toLowerCase();
+      if (q) {
+        const cols = v.type === 'list' ? v.columns.map(c => c.col) : (v.pivot.rows || []).concat(v.pivot.detail || [], (v.pivot.attrs || []).map(a => a.col));
+        rows = rows.filter(r => cols.some(c => { const x = r[c]; return x !== null && x !== undefined && String(x).toLowerCase().includes(q); }));
+      }
+    }
+    return { rows, typeOf, meta, ref };
+  }
+
+  // ================= formatação =================
+  function defFmt(type, agg) { if (agg === 'count' || agg === 'distinct') return 'int'; return type === 'number' ? 'num2' : type === 'date' ? 'date' : 'text'; }
+  function fv(v, fmt, type) { return E.format(v, fmt, type, locale()); }
+  function isNum(type, fmt) { return type === 'number' || ['int', 'num2', 'eur', 'usd', 'brl', 'compact', 'pct'].includes(fmt); }
+  function fmtDateTime(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    return d.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' at ' + d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  }
+  function nInt(n) { return E.format(n, 'int', 'number', locale()); }
+
+  // ================= salvar configuração =================
+  function dirty(opts) {
+    S.cache.forEach((v, k) => { /* cache se invalida sozinho pela assinatura */ });
+    if (!S.ready) return;
+    if (!S.devOk) return;
+    S.save = 'pending'; paintSync();
+    clearTimeout(S.saveTimer);
+    S.saveTimer = setTimeout(saveNow, opts && opts.now ? 10 : 800);
+  }
+  async function saveNow() {
+    if (!S.ready || !S.devOk) return;
+    S.save = 'saving'; paintSync();
+    try {
+      const r = await A.saveConfig(S.cfg, S.ver);
+      S.ver = r.version;
+      S.save = A.isLocal ? 'local' : 'saved';
+    } catch (e) {
+      S.save = e.message === 'conflict' ? 'conflict' : 'error';
+      S.saveErr = e.message;
+    }
+    paintSync();
+  }
+  function paintSync() {
+    const el = $('#sync');
+    if (!el) return;
+    const map = {
+      idle: ['', 'Connected'], saved: ['ok', 'All changes saved'], pending: ['wait', 'Unsaved changes'],
+      saving: ['wait', 'Saving…'], error: ['bad', 'Save failed. Retry'],
+      conflict: ['bad', 'Settings changed elsewhere. Reload the page'], local: ['local', (window.APP_CONFIG || {}).DEMO_DATA ? 'Preview with sample data' : 'Local mode (no Apps Script)']
+    };
+    const [cls, txt] = map[S.save] || map.idle;
+    el.className = 'sync ' + cls;
+    el.textContent = txt;
+    el.disabled = S.save !== 'error';
+  }
+  window.addEventListener('pagehide', () => { if (S.save === 'pending') { clearTimeout(S.saveTimer); A.saveConfig(S.cfg, S.ver, true).catch(() => {}); } });
+  window.addEventListener('beforeunload', e => { if (S.save === 'pending' || S.save === 'saving') { e.preventDefault(); e.returnValue = ''; } });
+
+  // ================= modal, toast, confirmação =================
+  function modal(html, opts) {
+    const root = $('#modal-root');
+    root.innerHTML = `<div class="scrim" data-act="modal-close"></div><div class="modal ${opts && opts.wide ? 'wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+    root.hidden = false;
+    const f = root.querySelector('[autofocus]') || root.querySelector('input,button,select,textarea');
+    if (f) setTimeout(() => f.focus(), 30);
+  }
+  function closeModal() { const r = $('#modal-root'); r.hidden = true; r.innerHTML = ''; }
+  function toast(msg, bad) {
+    const el = $('#toast');
+    el.textContent = msg; el.className = 'toast show' + (bad ? ' bad' : '');
+    clearTimeout(toast._t); toast._t = setTimeout(() => { el.className = 'toast'; }, 3800);
+  }
+  function confirmDlg(text, ok, danger) {
+    return new Promise(res => {
+      modal(`<h2>${esc(text)}</h2><div class="m-actions"><button class="btn" data-act="modal-close">Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" id="cfm-ok" autofocus>${esc(ok)}</button></div>`);
+      $('#cfm-ok').onclick = () => { closeModal(); res(true); };
+      const root = $('#modal-root');
+      const obs = new MutationObserver(() => { if (root.hidden) { obs.disconnect(); res(false); } });
+      obs.observe(root, { attributes: true });
+    });
+  }
+
+  // ================= carregamento =================
+  async function init() {
+    renderShell();
+    $('#main').innerHTML = `<div class="state"><div class="spin"></div><p>Loading settings…</p></div>`;
+    try {
+      const r = await A.loadConfig();
+      S.cfg = normConfig(r.config || window.makeDefaultConfig());
+      S.ver = r.version || 0;
+      const DEMO = (window.APP_CONFIG || {}).DEMO_DATA;
+      if (A.isLocal && DEMO && !S.cfg.lists.owners.rows.length) {
+        try { const dj = await (await fetch(DEMO)).json(); if (dj._lists) Object.assign(S.cfg.lists, dj._lists); } catch (e) { /* sem lista de exemplo */ }
+      }
+      S.ready = true;
+    } catch (e) {
+      if (e.message === 'login') return renderLogin('email');
+      $('#main').innerHTML = `<div class="state"><h2>Could not reach the Apps Script</h2><p>${esc(e.message)}. Check the URL in <code>js/config.js</code> and that the deployment is set to "Anyone".</p><button class="btn primary" data-act="reload">Try again</button></div>`;
+      return;
+    }
+    if (A.devKey) {
+      try { await A.checkKey(A.devKey); S.devOk = true; } catch (e) { A.setDevKey(''); }
+    }
+    if (A.isLocal) S.devOk = true;
+    const h = location.hash.replace('#', '');
+    const saved = A.LS.get('razao.tracker');
+    S.tid = T(h) ? h : T(saved) ? saved : trackers()[0].id;
+    if (A.LS.get('razao.mode') === 'dev' && S.devOk) S.mode = 'dev';
+    render();
+  }
+
+  async function ensureData(tid, force) {
+    if (!force && (S.data[tid] || S.loading[tid])) return;
+    S.loading[tid] = true; S.loadErr[tid] = null;
+    try {
+      const d = await A.loadData(tid);
+      d._v = Date.now(); d.notes = d.notes || {};
+      const tr = T(tid); d.sources = (d.sources || []).filter(s => !tr || !isIgnored(tr, s.source));
+      S.data[tid] = d;
+    } catch (e) {
+      if (e.message === 'login') { S.loading[tid] = false; return renderLogin('email'); }
+      S.loadErr[tid] = e.message;
+    }
+    S.loading[tid] = false;
+    if (tid === S.tid) render();
+  }
+
+  let loginInfo = null, resendAt = 0, resendTimer = null;
+  function renderLogin(step, email, err) {
+    S.ready = false;
+    renderShell();
+    document.body.dataset.auth = 'out';
+    const doms = loginInfo && loginInfo.domains && loginInfo.domains.length ? loginInfo.domains : null;
+    const dom = doms ? doms.map(d => '@' + d).join(' or ') : 'company';
+    const days = loginInfo && loginInfo.sessionDays ? loginInfo.sessionDays : 180;
+    const isCode = step === 'code';
+    const errHtml = err ? `<p class="lg-err" role="alert">${esc(err)}</p>` : '';
+    const steps = [
+      ['Enter your work e-mail', `Use your ${dom} address.`],
+      ['Type the 6-digit code', 'We e-mail it to you. It works for 10 minutes.'],
+      ['See the trackers', `This browser stays signed in for ${days} days.`]
+    ];
+    $('#main').innerHTML = `
+      <div class="lg">
+        <section class="lg-intro">
+          <h1>Weekly AR AME and EBs on HOLD, in one place</h1>
+          <p>Sign in with your work e-mail. There is no password: a one-time code proves the address is yours.</p>
+          <ol class="lg-steps">
+            ${steps.map((x, i) => `<li class="${(isCode ? 1 : 0) === i ? 'on' : (isCode && i === 0 ? 'done' : '')}"><span class="lg-n" aria-hidden="true">${isCode && i === 0 ? '✓' : i + 1}</span><span><b>${esc(x[0])}</b><em>${esc(x[1])}</em></span></li>`).join('')}
+          </ol>
+        </section>
+        <section class="lg-card">
+          ${isCode ? `
+            <h2>Check your inbox</h2>
+            <p>We sent a 6-digit code to <b>${esc(email)}</b>.</p>
+            <form class="lg-form" id="lg-form" novalidate>
+              <label class="fld"><span class="fl">Code</span>
+                <input id="lg-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-describedby="lg-help" autofocus></label>
+              ${errHtml}
+              <button class="btn primary">Sign in</button>
+            </form>
+            <p class="lg-alt"><button class="link" id="lg-resend" type="button"></button><button class="link" id="lg-back" type="button">Use a different e-mail</button></p>
+            <p class="hint" id="lg-help">The e-mail comes from “AME Ledger”. Not in your inbox after a minute? Check the junk or quarantine folder.</p>`
+          : `
+            <h2>Sign in</h2>
+            <p>Enter your work e-mail and we'll send you a code.</p>
+            <form class="lg-form" id="lg-form" novalidate>
+              <label class="fld"><span class="fl">Work e-mail</span>
+                <input id="lg-email" type="email" autocomplete="email" value="${esc(email || A.email || '')}" placeholder="name${doms ? '@' + esc(doms[0]) : '@company.com'}" autofocus></label>
+              ${errHtml}
+              <button class="btn primary">Send me a code</button>
+            </form>
+            <p class="hint">Only people who were given access can sign in. If you don't have access yet, ask the person who shared this link with you.</p>`}
+        </section>
+      </div>`;
+    const f = $('#lg-form'), btn = f.querySelector('button');
+    const ERR = {
+      domain: `That address can't be used here. Use your ${dom} e-mail.`,
+      not_allowed: 'This e-mail does not have access yet. Ask the person who shared this link with you to add it.',
+      too_many: 'Too many attempts. Wait 15 minutes and try again.',
+      code_expired: 'This code has expired. Send yourself a new one below.',
+      code_wrong: "That code doesn't match. Check the latest e-mail and try again."
+    };
+    const msg = e => ERR[e.message] || ('Something went wrong (' + e.message + '). Try again in a moment.');
+    const send = async (addr) => {
+      btn.disabled = true; btn.textContent = 'Sending…';
+      try { await A.requestCode(addr); resendAt = Date.now() + 30000; renderLogin('code', addr); }
+      catch (e) { renderLogin('email', addr, msg(e)); }
+    };
+    clearInterval(resendTimer);
+    if (isCode) {
+      const code = $('#lg-code');
+      const submit = async () => {
+        const v = code.value.replace(/\D/g, '');
+        if (v.length !== 6) { renderLogin('code', email, 'Type all 6 digits of the code.'); return; }
+        btn.disabled = true; btn.textContent = 'Checking…'; code.disabled = true;
+        try { await A.verifyCode(email, v); init(); }
+        catch (e) { renderLogin('code', email, msg(e)); }
+      };
+      f.onsubmit = ev => { ev.preventDefault(); submit(); };
+      code.addEventListener('input', () => { code.value = code.value.replace(/\D/g, '').slice(0, 6); if (code.value.length === 6) submit(); });
+      const rs = $('#lg-resend');
+      const tick = () => {
+        const left = Math.ceil((resendAt - Date.now()) / 1000);
+        rs.disabled = left > 0;
+        rs.textContent = left > 0 ? `Send a new code in ${left} s` : 'Send a new code';
+        if (left <= 0) clearInterval(resendTimer);
+      };
+      tick(); resendTimer = setInterval(tick, 1000);
+      rs.onclick = () => { if (!rs.disabled) send(email); };
+      $('#lg-back').onclick = () => renderLogin('email', email);
+    } else {
+      f.onsubmit = ev => {
+        ev.preventDefault();
+        const v = $('#lg-email').value.trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { renderLogin('email', v, 'Enter a full e-mail address, like name@' + (doms ? doms[0] : 'company.com') + '.'); return; }
+        send(v);
+      };
+      if (!loginInfo) A.ping().then(r => {
+        if (!(r && r.domains)) return;
+        loginInfo = r;
+        const el = $('#lg-email'); if (!el) return;
+        const v = el.value, pos = el.selectionStart;
+        renderLogin('email', v, err);
+        const n = $('#lg-email'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) { /* email input */ } }
+      }).catch(() => {});
+    }
+  }
+
+  async function signOut() {
+    await A.signOut();
+    S.devOk = false; S.mode = 'view'; S.data = {}; S.cache.clear();
+    renderLogin('email');
+  }
+
+  // ================= casca =================
+  function renderShell() {
+    $('#app').innerHTML = `
+      <header class="top">
+        <div class="brand"><span class="mark" aria-hidden="true"></span><span>AME Ledger</span></div>
+        <nav class="trk" id="trk" aria-label="Trackers"></nav>
+        <div class="top-r">
+          <button class="sync" id="sync" data-act="retry-save" disabled></button>
+          ${A.email && !A.isLocal ? `<span class="who" title="Signed in as ${esc(A.email)}">${esc(A.email)}</span><button class="link inv" data-act="signout">Sign out</button>` : ''}
+          <div class="mode" role="group" aria-label="Mode">
+            <button data-act="mode" data-m="view">Reader</button>
+            <button data-act="mode" data-m="dev">Developer</button>
+          </div>
+        </div>
+      </header>
+      <main id="main"></main>`;
+    paintSync();
+  }
+
+  function render() {
+    if (!S.ready) return;
+    const t = T();
+    $('#trk').innerHTML = trackers().map(x => `
+      <button class="trk-b ${x.id === S.tid ? 'on' : ''} ${x.id === 'ebs' ? 'hold' : ''}" data-act="tracker" data-id="${esc(x.id)}" aria-current="${x.id === S.tid}">
+        <span class="trk-n">${esc(x.name)}</span><span class="trk-c">${updatePending(x) ? '<span class="trk-due">Update pending</span>' : esc(x.cadence || '')}</span>
+      </button>`).join('');
+    $$('.mode button').forEach(b => b.classList.toggle('on', b.dataset.m === S.mode));
+    document.body.dataset.mode = S.mode;
+    document.body.dataset.auth = 'in';
+    ensureData(t.id);
+    if (S.mode === 'dev' && S.devOk) window.Editor.render(t);
+    else renderViewer(t);
+  }
+
+  // ================= leitura =================
+  // ---------- destaques: liga/desliga ----------
+  S.ui.hl = (() => { try { return JSON.parse(A.LS.get('razao.hl') || '{}'); } catch (e) { return {}; } })();
+  const isDev = () => S.devOk && S.mode === 'dev';
+  function hasHl(v) { return v.type === 'pivot' ? (v.pivot.cond || []).length > 0 : (v.cond || []).length > 0; }
+  function hlOn(v) { return S.ui.hl[v.id] !== undefined ? S.ui.hl[v.id] : v.condOn !== false; }
+
+  // ---------- dia de atualização ----------
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  /** null quando está em dia; senão, a data em que a atualização era esperada. */
+  function updatePending(t) {
+    if (t.updateDay === '' || t.updateDay === null || t.updateDay === undefined) return null;
+    const d = S.data[t.id];
+    if (!d || !d.meta || !d.meta.uploadedAt) return null;
+    const now = today();
+    const due = new Date(now); due.setDate(now.getDate() - ((now.getDay() - Number(t.updateDay) + 7) % 7));
+    const up = new Date(d.meta.uploadedAt);
+    const upDay = new Date(up.getFullYear(), up.getMonth(), up.getDate());
+    return upDay < due ? due : null;
+  }
+  function updateBanner(t) {
+    const due = updatePending(t);
+    if (!due) return '';
+    const d = S.data[t.id], isToday = due.getTime() === today().getTime();
+    const fmtD = x => x.toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' });
+    const up = new Date(d.meta.uploadedAt);
+    return `
+      <div class="upd" role="status">
+        <span class="upd-ic" aria-hidden="true"></span>
+        <div class="upd-t">
+          <strong>${isToday ? `Today's update is not in yet` : `The update due ${esc(fmtD(due))} is not in yet`}</strong>
+          <span>${esc(t.name)} is updated every ${esc(DAYS[Number(t.updateDay)])}. The figures below are from the file uploaded ${esc(fmtD(up))}.</span>
+        </div>
+        ${isDev() ? `<button class="btn primary sm" data-act="upload">Upload ${esc(t.name)} file</button>` : ''}
+      </div>`;
+  }
+
+  function trackerHead(t) {
+    const d = S.data[t.id];
+    let meta = '';
+    if (S.loading[t.id] && !d) meta = 'Loading data…';
+    else if (S.loadErr[t.id]) meta = 'Could not load data: ' + S.loadErr[t.id];
+    else if (d && d.meta) meta = `File <b>${esc(d.meta.fileName)}</b>, uploaded ${esc(fmtDateTime(d.meta.uploadedAt))}, ${nInt(d.meta.rowCount)} rows`;
+    else meta = 'No file uploaded yet';
+    return `
+      <section class="t-head">
+        <div class="t-title">
+          <h1>${esc(t.name)}</h1>
+          <p class="t-blurb">${esc(t.blurb || '')}</p>
+        </div>
+        <div class="t-meta">
+          <p>${meta}</p>
+          ${isDev() ? `<button class="btn primary" data-act="upload">Upload ${esc(t.name)} file</button>` + (t.suppFiles || []).map(f => `<button class="btn ghost" data-act="supp" data-id="${esc(f.id)}">Upload ${esc(f.name)}</button>`).join('') : ''}
+        </div>
+      </section>
+      ${updateBanner(t)}`;
+  }
+
+  function renderViewer(t) {
+    const views = t.views.filter(v => v.published);
+    let v = views.find(x => x.id === S.vid[t.id]) || views[0];
+    if (v) S.vid[t.id] = v.id;
+    const d = S.data[t.id];
+    let body;
+    if (!views.length) body = `<div class="state"><h2>No published tables</h2><p>${S.devOk ? 'Build the first one in Developer mode.' : 'The tables for this tracker are still being set up.'}</p>${S.devOk ? '<button class="btn primary" data-act="mode" data-m="dev">Open Developer mode</button>' : ''}</div>`;
+    else if (!d) body = `<div class="state"><div class="spin"></div><p>Loading data…</p></div>`;
+    else if (!(d.sources || []).length) body = `<div class="state"><h2>No data yet</h2><p>${S.devOk ? 'Upload the raw ' + esc(t.name) + ' file in Developer mode to fill the tables.' : 'This week\'s file has not been uploaded yet.'}</p>${S.devOk ? '<button class="btn primary" data-act="mode" data-m="dev">Open Developer mode</button>' : ''}</div>`;
+    else body = viewShell(t, v, false);
+    $('#main').innerHTML = `
+      <div class="page">
+        ${trackerHead(t)}
+        ${views.length > 1 ? `<nav class="vtabs" aria-label="Tabelas">${views.map(x => `<button class="${x.id === (v && v.id) ? 'on' : ''}" data-act="view-tab" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</nav>` : ''}
+        ${body}
+      </div>`;
+    if (v && d && (d.sources || []).length) fillView(t, v);
+  }
+
+  /** Table skeleton (used in the reader view and in the developer preview). */
+  function viewShell(t, v, preview) {
+    if (!v) return '';
+    const src = srcData(t, v.source);
+    if (S.data[t.id] && !src) return `<div class="vb"><div class="state small"><p>The latest file has no <b>${esc(v.source)}</b> sheet. Pick another source sheet or upload a file that has it.</p></div></div>`;
+    const meta = metaMap(t, v.source);
+    const qfs = (v.viewerFilters || []).filter(c => meta.has(c));
+    return `
+      <div class="vb" data-vid="${esc(v.id)}" ${preview ? 'data-preview="1"' : ''}>
+        ${v.description ? `<p class="vb-desc">${esc(v.description)}</p>` : ''}
+        <div class="vb-kpis"></div>
+        <div class="vb-tools">
+          <div class="qf-row">
+            ${qfs.map(c => qfControl(t, v, c, meta)).join('')}
+            <label class="search"><span class="sr">Search</span><input type="search" placeholder="Search this table" data-act="search" value="${esc(S.ui.q[v.id] || '')}"></label>
+          </div>
+          <div class="tool-btns">
+            ${hasHl(v) ? `<button class="hl-sw" data-act="hl" role="switch" aria-checked="${hlOn(v)}"><span class="sw" aria-hidden="true"></span>Highlights</button>` : ''}
+            <button class="btn ghost" data-act="copy">Copy for email</button>
+            <button class="btn ghost" data-act="export">Download Excel</button>
+          </div>
+        </div>
+        <div class="vb-table"></div>
+      </div>`;
+  }
+
+  /** Rótulo de uma coluna dentro de uma tabela (usa os cabeçalhos definidos no resumo). */
+  function viewLabel(v, col, meta) {
+    if (v.type === 'pivot') {
+      const a = (v.pivot.attrs || []).find(x => x.col === col && x.label);
+      if (a) return a.label;
+      if ((v.pivot.labels || {})[col]) return v.pivot.labels[col];
+    } else {
+      const c = (v.columns || []).find(x => x.col === col && x.label);
+      if (c) return c.label;
+    }
+    return labelOf(meta, col);
+  }
+  function qfControl(t, v, col, meta) {
+    const sel = (S.ui.qf[v.id] || {})[col] || [];
+    const base = E.applyFilters(rowsOf(t, v.source), v.filters, v.filterMode, k => (meta.get(k) || {}).type || 'text', refDate(S.data[t.id]));
+    const vals = E.distinct(base, col, 400);
+    return `
+      <details class="qf" data-col="${esc(col)}">
+        <summary><span class="qf-l">${esc(viewLabel(v, col, meta))}</span><span class="qf-v">${sel.length ? sel.length === 1 ? esc(sel[0] || E.EMPTY_LABEL) : sel.length + ' selected' : 'All'}</span></summary>
+        <div class="qf-pop">
+          <input type="search" placeholder="Filter options" data-act="qf-search">
+          <div class="qf-list">
+            ${vals.map(x => `<label><input type="checkbox" data-act="qf" data-col="${esc(col)}" value="${esc(x.value)}" ${sel.includes(x.value) ? 'checked' : ''}><span>${esc(x.value || E.EMPTY_LABEL)}</span><em>${nInt(x.count)}</em></label>`).join('')}
+          </div>
+          <button class="btn ghost sm" data-act="qf-clear" data-col="${esc(col)}">Clear</button>
+        </div>
+      </details>`;
+  }
+
+  function fillView(t, v) {
+    const root = $(`.vb[data-vid="${CSS.escape(v.id)}"]`);
+    if (!root) return;
+    const { rows, typeOf, meta, ref } = viewRows(t, v);
+    // indicadores
+    const kp = (v.kpis || []).filter(k => k.agg);
+    root.querySelector('.vb-kpis').innerHTML = kp.length ? kpiBand(kp, rows, typeOf, meta, ref) : '';
+    root.querySelector('.vb-kpis').hidden = !kp.length;
+    root.querySelector('.vb-table').innerHTML = v.type === 'pivot' ? pivotTable(t, v, rows, typeOf, meta) : listTable(t, v, rows, typeOf, meta);
+  }
+
+  function kpiValue(k, rows, typeOf, ref) {
+    let rs = rows;
+    if (k.filter && E.isActive(k.filter)) rs = E.applyFilters(rows, [k.filter], 'all', typeOf, ref);
+    const val = E.aggregate(rs, k.agg, k.col);
+    return fv(val, k.fmt && k.fmt !== 'auto' ? k.fmt : defFmt(typeOf(k.col), k.agg), 'number');
+  }
+  function kpiBand(kp, rows, typeOf, meta, ref) {
+    const [first, ...rest] = kp;
+    const sub = k => k.agg === 'count' ? 'Rows' : `${E.AGG_LABEL[k.agg]} of ${labelOf(meta, k.col)}`;
+    return `
+      <div class="kpi-main"><span class="kpi-l">${esc(first.label || sub(first))}</span><strong>${esc(kpiValue(first, rows, typeOf, ref))}</strong></div>
+      ${rest.length ? `<div class="kpi-strips">${rest.map(k => `<div class="kpi-s"><span>${esc(k.label || sub(k))}</span><strong>${esc(kpiValue(k, rows, typeOf, ref))}</strong></div>`).join('')}</div>` : ''}`;
+  }
+
+  // ---------- tabela de linhas ----------
+  function toneOf(v, r, typeOf, ref, col) {
+    let cell = '', row = '';
+    if (!hlOn(v)) return { cell, row };
+    for (const c of (v.cond || [])) {
+      if (!E.isActive(c)) continue;
+      if (E.test(r[c.col], c, typeOf(c.col), ref)) {
+        if (c.target === 'row') row = row || c.tone;
+        else if (c.col === col) cell = cell || c.tone;
+      }
+    }
+    return { cell, row };
+  }
+
+  function listTable(t, v, rows, typeOf, meta) {
+    const cols = (v.columns || []).filter(c => meta.has(c.col));
+    if (!cols.length) return `<div class="state small"><p>Choose the columns for this table in the editor.</p></div>`;
+    const ref = refDate(S.data[t.id]);
+    const usr = S.ui.sort[v.id];
+    rows = E.sortRows(rows, usr ? [usr] : v.sort, typeOf);
+    const limit = S.ui.limit[v.id] || 300;
+    const canNote = S.devOk;
+    const fmtOf = c => c.fmt && c.fmt !== 'auto' ? c.fmt : defFmt(typeOf(c.col));
+    const anyTotal = cols.some(c => c.total);
+
+    const cellHtml = (r, c) => {
+      const val = r[c.col], type = typeOf(c.col), fmt = fmtOf(c);
+      const num = isNum(type, fmt);
+      const tone = toneOf(v, r, typeOf, ref, c.col).cell;
+      const cls = [num ? 'num' : '', num && typeof val === 'number' && val < 0 ? 'neg' : '', tone ? 'tone-' + tone : ''];
+      if (c.col.startsWith('m:')) {
+        const m = t.manualColumns.find(x => 'm:' + x.id === c.col);
+        const k = m ? r[m.keyColumn] : null;
+        if (canNote && m && k !== null && k !== undefined) return `<td class="note ${cls.join(' ')}" data-act="note" data-m="${esc(m.id)}" data-k="${esc(k)}" tabindex="0" title="Click to edit">${esc(val || '')}</td>`;
+        return `<td class="note-ro">${esc(val || '')}</td>`;
+      }
+      const long = !num && typeof val === 'string' && val.length > 60;
+      return `<td class="${cls.join(' ')}${long ? ' long' : ''}"${long ? ` title="${esc(val)}"` : ''}>${esc(fv(val, fmt, type))}</td>`;
+    };
+    const rowHtml = r => {
+      const rt = (v.cond || []).length ? toneOf(v, r, typeOf, ref, null).row : '';
+      return `<tr${rt ? ` class="rtone-${rt}"` : ''}>${cols.map(c => cellHtml(r, c)).join('')}</tr>`;
+    };
+    const totals = rs => cols.map((c, i) => {
+      if (c.total) { const s = E.aggregate(rs, 'sum', c.col); return `<td class="num${s < 0 ? ' neg' : ''}">${esc(fv(s, fmtOf(c), 'number'))}</td>`; }
+      return '<td></td>';
+    });
+
+    let body = '', shown = 0;
+    if (v.groupBy && meta.has(v.groupBy)) {
+      const groups = new Map();
+      for (const r of rows) { const k = E.keyOf(r[v.groupBy]); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+      const order = E.orderValues([...groups.keys()], orderHints(t, v.source)[v.groupBy], typeOf(v.groupBy));
+      for (const g of order) {
+        const rs = groups.get(g);
+        const ck = v.id + '|' + g, closed = S.ui.collapsed[ck];
+        const tds = totals(rs);
+        tds[0] = `<td class="g-l"><button class="g-t" data-act="collapse" data-k="${esc(ck)}" aria-expanded="${!closed}">${esc(g)}</button><span class="g-n">${nInt(rs.length)}</span></td>`;
+                body += `<tr class="grp">${tds.join('')}</tr>`;
+        if (closed) continue;
+        for (const r of rs) { if (shown >= limit) break; body += rowHtml(r); shown++; }
+        if (shown >= limit) break;
+      }
+    } else {
+      for (const r of rows) { if (shown >= limit) break; body += rowHtml(r); shown++; }
+    }
+    const sortMark = c => {
+      const s = usr || (v.sort || [])[0];
+      if (!s || s.col !== c.col) return '';
+      return s.dir === 'desc' ? ' <span class="sm-ar" aria-label="decrescente">↓</span>' : ' <span class="sm-ar" aria-label="crescente">↑</span>';
+    };
+    let foot = '';
+    if (anyTotal) { const tds = totals(rows); if (!cols[0].total) tds[0] = '<td class="t-l">Total</td>'; foot = `<tfoot><tr>${tds.join('')}</tr></tfoot>`; }
+    const more = rows.length > shown && !(v.groupBy && Object.keys(S.ui.collapsed).some(k => k.startsWith(v.id + '|')))
+      ? `<div class="more"><span>Showing ${nInt(shown)} of ${nInt(rows.length)} rows</span><button class="btn ghost sm" data-act="more">Show 500 more</button></div>`
+      : `<div class="more"><span>${nInt(rows.length)} rows</span></div>`;
+    return `
+      <div class="tbl-wrap"><table class="grid">
+        <thead><tr>${cols.map(c => `<th class="${isNum(typeOf(c.col), fmtOf(c)) ? 'num' : ''}"><button data-act="sort" data-col="${esc(c.col)}">${esc(c.label || labelOf(meta, c.col))}${sortMark(c)}</button></th>`).join('')}</tr></thead>
+        <tbody>${body || `<tr><td colspan="${cols.length}" class="empty">No rows match the filters.</td></tr>`}</tbody>
+        ${foot}
+      </table></div>${more}`;
+  }
+
+  // ---------- tabela resumo ----------
+  function attrVal(rows, col) {
+    const m = new Map(); let best = null, n = 0;
+    for (const r of rows) { const x = r[col]; if (E.isBlank(x)) continue; const k = String(x); const c = (m.get(k) || 0) + 1; m.set(k, c); if (c > n) { n = c; best = x; } }
+    return best;
+  }
+  /** Tudo que a tela e a exportação precisam saber sobre um resumo. */
+  function pivotSpec(t, v, rows, typeOf, meta) {
+    const p = v.pivot;
+    const res = E.pivot(rows, p, { order: orderHints(t, v.source), type: typeOf });
+    const ms = res.measures;
+    const labels = p.labels || {};
+    const L = col => labels[col] || labelOf(meta, col);
+    const flat = p.layout === 'flat';
+    const attrs = flat ? (p.attrs || []).filter(x => x.col && meta.has(x.col)) : [];
+    const spec = {
+      p, res, ms, flat, L,
+      before: attrs.filter(x => !x.pos || x.pos === 'before'), middle: attrs.filter(x => x.pos === 'middle'), after: attrs.filter(x => x.pos === 'after'),
+      colKeys: res.colDim ? res.colValues.concat(['*']) : ['*'],
+      totalLabel: p.totalLabel || 'Total',
+      totalRow: p.totalRow || 'all',
+      mFmt: m => m.fmt && m.fmt !== 'auto' ? m.fmt : defFmt(typeOf(m.col), m.agg),
+      mLabel: m => m.label || (m.agg === 'count' ? 'Rows' : E.AGG_LABEL[m.agg] + ' of ' + labelOf(meta, m.col)),
+      attrText: (n, a) => { const x = attrVal(n.rows, a.col); return fv(x, a.fmt && a.fmt !== 'auto' ? a.fmt : (typeOf(a.col) === 'number' ? 'int' : 'auto'), typeOf(a.col)); },
+      attrNum: a => typeOf(a.col) === 'number',
+      tone: (val, ck) => {
+        if (!hlOn(v)) return '';
+        for (const c of (p.cond || [])) {
+          if (!c.cv || !E.isActive({ col: 'x', op: c.op, v: c.v, v2: c.v2 })) continue;
+          const hit = c.cv === '*' ? ck !== '*' : c.cv === '__total' ? ck === '*' : String(ck).toLowerCase() === String(c.cv).toLowerCase();
+          if (hit && E.test(val, c, 'number', today())) return c.tone;
+        }
+        return '';
+      }
+    };
+    spec.valHead = ck => ck === '*' ? spec.totalLabel : ck;
+    return spec;
+  }
+
+  /** Célula de coluna de informação; colunas manuais (ex.: Comments) ficam editáveis. */
+  function attrTd(t, sp, n, a) {
+    if (n.other) return '<td></td>';
+    if (a.col.startsWith('m:')) {
+      const m = t.manualColumns.find(x => 'm:' + x.id === a.col);
+      const k = m ? attrVal(n.rows, m.keyColumn) : null;
+      const val = attrVal(n.rows, a.col) || '';
+      if (S.devOk && m && k !== null) return `<td class="note" data-act="note" data-m="${esc(m.id)}" data-k="${esc(k)}" tabindex="0" title="Click to edit">${esc(val)}</td>`;
+      return `<td class="note-ro">${esc(val)}</td>`;
+    }
+    return `<td${sp.attrNum(a) ? ' class="num"' : ''}>${esc(sp.attrText(n, a))}</td>`;
+  }
+
+  function pivotTable(t, v, rows, typeOf, meta) {
+    const p = v.pivot;
+    if (!(p.rows || []).filter(Boolean).length) return `<div class="state small"><p>Choose at least one column to group rows by.</p></div>`;
+    const sp = pivotSpec(t, v, rows, typeOf, meta);
+    const { res, ms, colKeys, flat } = sp;
+    const flatNodes = [];
+    S.pivots[v.id] = flatNodes;
+
+    let max = 0;
+    const leafLevel = flat ? 0 : res.dims.length - 1;
+    const walkMax = ns => ns.forEach(n => { if (n.level === leafLevel || n.other) { ms.forEach((m, mi) => res.colValues.forEach(cv => { if (cv !== null) { const x = n.cells[mi + '|' + cv] || 0; if (x > max) max = x; } })); } if (n.children) walkMax(n.children); });
+    if (p.heat && res.colDim) walkMax(res.tree);
+
+    const cell = (n, idx, mi, ck, isTotal) => {
+      const m = ms[mi];
+      const cnt = n.cells['#|' + ck];
+      const val = n.cells[mi + '|' + ck];
+      if (isTotal && sp.totalRow === 'grand' && ck !== '*') return '<td class="num"></td>';
+      if (!cnt && m.agg !== 'count') return `<td class="num nil"></td>`;
+      let style = '';
+      if (p.heat && res.colDim && ck !== '*' && max > 0 && (n.level === leafLevel || n.other)) {
+        const a = Math.min(1, Math.max(0, val || 0) / max);
+        if (a > 0.02) style = ` style="--h:${(a * 0.55).toFixed(3)}"`;
+      }
+      const tone = sp.tone(val, ck);
+      const neg = typeof val === 'number' && val < 0;
+      return `<td class="num${neg ? ' neg' : ''}${ck === '*' && res.colDim ? ' tot' : ''}${style ? ' heat' : ''}${tone ? ' tone-' + tone : ''}"${style}><button class="drill" data-act="drill" data-i="${idx}" data-c="${esc(ck)}">${esc(fv(val, sp.mFmt(m), 'number'))}</button></td>`;
+    };
+    const valueCells = (n, idx, isTotal) => { const tds = []; colKeys.forEach(ck => ms.forEach((m, mi) => tds.push(cell(n, idx, mi, ck, isTotal)))); return tds.join(''); };
+
+    // cabeçalho
+    const two = res.colDim && ms.length > 1;
+    const rs = two ? ' rowspan="2"' : '';
+    let valHead1, valHead2 = '';
+    if (two) {
+      valHead1 = colKeys.map(ck => `<th colspan="${ms.length}" class="num grp-h${ck === '*' ? ' tot' : ''}">${esc(sp.valHead(ck))}</th>`).join('');
+      valHead2 = `<tr>${colKeys.map(ck => ms.map(m => `<th class="num${ck === '*' ? ' tot' : ''}">${esc(sp.mLabel(m))}</th>`).join('')).join('')}</tr>`;
+    } else if (res.colDim) {
+      valHead1 = colKeys.map(ck => `<th class="num${ck === '*' ? ' tot' : ''}">${esc(sp.valHead(ck))}</th>`).join('');
+    } else {
+      valHead1 = ms.map(m => `<th class="num">${esc(sp.mLabel(m))}</th>`).join('');
+    }
+    let head, body = '', foot = '';
+    if (flat) {
+      head = `<tr>${sp.before.map(a => `<th${rs}${sp.attrNum(a) ? ' class="num"' : ''}>${esc(a.label || sp.L(a.col))}</th>`).join('')}${res.dims.map(d => `<th${rs}>${esc(sp.L(d))}</th>`).join('')}${sp.middle.map(a => `<th${rs}${sp.attrNum(a) ? ' class="num"' : ''}>${esc(a.label || sp.L(a.col))}</th>`).join('')}${valHead1}${sp.after.map(a => `<th${rs}${sp.attrNum(a) ? ' class="num"' : ''}>${esc(a.label || sp.L(a.col))}</th>`).join('')}</tr>${valHead2}`;
+      res.tree.forEach(n => {
+        const idx = flatNodes.push(n) - 1;
+        const dimTds = n.other ? `<td colspan="${res.dims.length}"><em>${esc(n.label)}</em></td>` : n.vals.map(x => `<td>${esc(x)}</td>`).join('');
+        body += `<tr>${sp.before.map(a => attrTd(t, sp, n, a)).join('')}${dimTds}${sp.middle.map(a => attrTd(t, sp, n, a)).join('')}${valueCells(n, idx, false)}${sp.after.map(a => attrTd(t, sp, n, a)).join('')}</tr>`;
+      });
+      if (sp.totalRow !== 'none') {
+        const totIdx = flatNodes.push({ label: 'Total', rows: [].concat(...res.tree.map(n => n.rows)), cells: res.total, path: [] }) - 1;
+        const lead = sp.before.length + res.dims.length + sp.middle.length;
+        foot = `<tfoot><tr><td colspan="${lead}" class="t-l">Total</td>${valueCells({ cells: res.total, level: -1 }, totIdx, true)}${sp.after.map(() => '<td></td>').join('')}</tr></tfoot>`;
+      }
+    } else {
+      const dimHead = res.dims.map(d => sp.L(d)).join(' › ');
+      head = `<tr><th${rs} class="p-l">${esc(dimHead)}${res.colDim && !two ? `<span class="p-sub">${esc(sp.mLabel(ms[0]))} by ${esc(sp.L(res.colDim))}</span>` : ''}</th>${valHead1}</tr>${valHead2}`;
+      const walk = nodes => nodes.forEach(n => {
+        const idx = flatNodes.push(n) - 1;
+        const hasKids = n.children && n.children.length;
+        const ck = v.id + '|p|' + (n.path ? n.path.map(x => x[1]).join('›') : n.label);
+        const closed = S.ui.collapsed[ck];
+        const label = hasKids ? `<button class="g-t" data-act="collapse" data-k="${esc(ck)}" aria-expanded="${!closed}">${esc(n.label)}</button>` : `<span>${esc(n.label)}</span>`;
+        body += `<tr class="lv${n.level}${hasKids ? ' parent' : ''}"><th scope="row" class="p-l" style="--lv:${n.level}">${label}</th>${valueCells(n, idx, false)}</tr>`;
+        if (hasKids && !closed) walk(n.children);
+      });
+      walk(res.tree);
+      if (sp.totalRow !== 'none') {
+        const totIdx = flatNodes.push({ label: 'Total', rows, cells: res.total, path: [] }) - 1;
+        foot = `<tfoot><tr><th scope="row" class="p-l">Total</th>${valueCells({ cells: res.total, level: -1 }, totIdx, true)}</tr></tfoot>`;
+      }
+    }
+    const groups = res.tree.filter(n => !n.other).length;
+    return `
+      <div class="tbl-wrap"><table class="grid pivot${flat ? ' flat' : ''}${p.heat ? ' heatmap' : ''}">
+        <thead>${head}</thead>
+        <tbody>${body || `<tr><td colspan="99" class="empty">No rows match the filters.</td></tr>`}</tbody>
+        ${foot}
+      </table></div>
+      <div class="more"><span>${res.cut ? `Top ${nInt(groups)} groups, ${nInt(res.count)} of ${nInt(rows.length)} rows.` : `${nInt(rows.length)} rows grouped.`} Click any value to see the rows behind it.</span></div>`;
+  }
+
+  function openDrill(t, v, idx, ck) {
+    const node = (S.pivots[v.id] || [])[+idx];
+    if (!node) return;
+    const meta = metaMap(t, v.source);
+    const typeOf = k => (meta.get(k) || {}).type || 'text';
+    let rows = node.rows;
+    if (v.pivot.colDim && ck !== '*') rows = rows.filter(r => E.keyOf(r[v.pivot.colDim]) === ck);
+    let cols = (v.pivot.detail || []).filter(c => meta.has(c));
+    if (!cols.length) {
+      cols = (v.pivot.rows || []).concat(v.pivot.colDim ? [v.pivot.colDim] : [], v.pivot.measures.map(m => m.col)).filter(c => c && meta.has(c));
+      columnsOf(t, v.source).forEach(c => { if (cols.length < 9 && !cols.includes(c.key) && c.kind === 'raw') cols.push(c.key); });
+    }
+    const title = (node.path && node.path.length ? node.path.map(x => x[1]).join(' › ') : node.label) + (ck !== '*' && v.pivot.colDim ? ' › ' + ck : '');
+    const shown = rows.slice(0, 1000);
+    modal(`
+      <div class="m-head"><h2>${esc(title)}</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
+      <p class="m-sub">${nInt(rows.length)} rows${rows.length > 1000 ? ', showing the first 1,000' : ''}</p>
+      <div class="tbl-wrap m-tbl"><table class="grid">
+        <thead><tr>${cols.map(c => `<th class="${typeOf(c) === 'number' ? 'num' : ''}">${esc(labelOf(meta, c))}</th>`).join('')}</tr></thead>
+        <tbody>${shown.map(r => `<tr>${cols.map(c => { const ty = typeOf(c), x = r[c]; return `<td class="${ty === 'number' ? 'num' : ''}${typeof x === 'number' && x < 0 ? ' neg' : ''}">${esc(fv(x, 'auto', ty))}</td>`; }).join('')}</tr>`).join('')}</tbody>
+      </table></div>`, { wide: true });
+  }
+
+  // ---------- edição de notas ----------
+  function editNote(td) {
+    if (td.querySelector('input,select')) return;
+    const t = T(), m = t.manualColumns.find(x => x.id === td.dataset.m);
+    if (!m) return;
+    const k = td.dataset.k, old = td.textContent;
+    const opts = String(m.options || '').split(',').map(s => s.trim()).filter(Boolean);
+    td.innerHTML = m.type === 'select' && opts.length
+      ? `<select class="note-in"><option value=""></option>${opts.map(o => `<option ${o === old ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+      : `<input class="note-in" value="${esc(old)}">`;
+    const inp = td.firstElementChild;
+    inp.focus();
+    let done = false;
+    const finish = async (save) => {
+      if (done) return; done = true;
+      const val = save ? inp.value.trim() : old;
+      td.textContent = val;
+      if (!save || val === old) return;
+      const d = S.data[t.id];
+      (d.notes[m.id] = d.notes[m.id] || {})[k] = val;
+      if (!val) delete d.notes[m.id][k];
+      d._nv = (d._nv || 0) + 1;
+      td.classList.add('saving');
+      try { await A.saveNote(t.id, m.id, k, val); td.classList.remove('saving'); }
+      catch (e) { td.classList.remove('saving'); td.classList.add('err'); toast('Could not save the note: ' + e.message, true); }
+    };
+    inp.addEventListener('blur', () => finish(true));
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } if (e.key === 'Escape') finish(false); });
+    if (inp.tagName === 'SELECT') inp.addEventListener('change', () => inp.blur());
+  }
+
+  // ================= exportação =================
+  /** Neutral model of the current table: used by Excel export and "Copy for email". */
+  function exportModel(t, v) {
+    const { rows, typeOf, meta } = viewRows(t, v);
+    if (v.type === 'list') {
+      const cols = v.columns.filter(c => meta.has(c.col));
+      const usr = S.ui.sort[v.id];
+      const sorted = E.sortRows(rows, usr ? [usr] : v.sort, typeOf);
+      const fmtOf = c => c.fmt && c.fmt !== 'auto' ? c.fmt : defFmt(typeOf(c.col));
+      const refD = refDate(S.data[t.id]);
+      const mk = (r, c) => { const x = r[c.col]; const ty = typeOf(c.col); const tn = toneOf(v, r, typeOf, refD, c.col); return { raw: x, text: fv(x, fmtOf(c), ty), num: isNum(ty, fmtOf(c)), date: ty === 'date', tone: tn.cell || tn.row }; };
+      const out = [];
+      const totalRow = rs => cols.map((c, i) => c.total ? (s => ({ raw: s, text: fv(s, fmtOf(c), 'number'), num: true }))(E.aggregate(rs, 'sum', c.col)) : { raw: '', text: '' });
+      if (v.groupBy && meta.has(v.groupBy)) {
+        const groups = new Map();
+        for (const r of sorted) { const k = E.keyOf(r[v.groupBy]); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+        E.orderValues([...groups.keys()], orderHints(t, v.source)[v.groupBy], typeOf(v.groupBy)).forEach(g => {
+          const rs = groups.get(g), cells = totalRow(rs);
+          cells[0] = { raw: g + ' (' + rs.length + ')', text: g + ' (' + rs.length + ')' };
+          out.push({ kind: 'group', cells });
+          rs.forEach(r => out.push({ kind: 'row', cells: cols.map(c => mk(r, c)) }));
+        });
+      } else sorted.forEach(r => out.push({ kind: 'row', cells: cols.map(c => mk(r, c)) }));
+      if (cols.some(c => c.total)) { const cells = totalRow(rows); if (!cols[0].total) cells[0] = { raw: 'Total', text: 'Total' }; out.push({ kind: 'total', cells }); }
+      return { headers: cols.map(c => c.label || labelOf(meta, c.col)), rows: out };
+    }
+    const sp = pivotSpec(t, v, rows, typeOf, meta);
+    const { res, ms, colKeys, flat } = sp;
+    const valHeads = [];
+    colKeys.forEach(ck => ms.forEach(m => valHeads.push(res.colDim ? sp.valHead(ck) + (ms.length > 1 ? ' › ' + sp.mLabel(m) : '') : sp.mLabel(m))));
+    const cellsOf = (n, isTotal) => { const cs = []; colKeys.forEach(ck => ms.forEach((m, mi) => {
+      const val = n.cells[mi + '|' + ck];
+      const empty = (!n.cells['#|' + ck] && m.agg !== 'count') || (isTotal && sp.totalRow === 'grand' && ck !== '*');
+      cs.push(empty ? { raw: '', text: '', num: true } : { raw: val, text: fv(val, sp.mFmt(m), 'number'), num: true, tone: isTotal ? '' : sp.tone(val, ck), bold: ck === '*' });
+    })); return cs; };
+    const out = [];
+    let headers;
+    if (flat) {
+      headers = sp.before.map(a => a.label || sp.L(a.col)).concat(res.dims.map(d => sp.L(d)), sp.middle.map(a => a.label || sp.L(a.col)), valHeads, sp.after.map(a => a.label || sp.L(a.col)));
+      res.tree.forEach(n => {
+        const txt = x => ({ raw: x, text: x });
+        const dimCells = n.other ? [txt(n.label)].concat(res.dims.slice(1).map(() => txt(''))) : n.vals.map(txt);
+        const at = a => n.other ? txt('') : (sp.attrNum(a) ? { raw: attrVal(n.rows, a.col), text: sp.attrText(n, a), num: true } : txt(sp.attrText(n, a)));
+        out.push({ kind: 'row', cells: sp.before.map(at).concat(dimCells, sp.middle.map(at), cellsOf(n, false), sp.after.map(at)) });
+      });
+      if (sp.totalRow !== 'none') {
+        const lead = sp.before.length + res.dims.length + sp.middle.length;
+        const cells = [{ raw: 'Total', text: 'Total' }].concat(Array.from({ length: lead - 1 }, () => ({ raw: '', text: '' })), cellsOf({ cells: res.total }, true), sp.after.map(() => ({ raw: '', text: '' })));
+        out.push({ kind: 'total', cells });
+      }
+    } else {
+      headers = [res.dims.map(d => sp.L(d)).join(' › ')].concat(valHeads);
+      const walk = ns => ns.forEach(n => {
+        out.push({ kind: n.children && n.children.length ? 'group' : 'row', level: n.level, cells: [{ raw: '  '.repeat(n.level) + n.label, text: n.label }].concat(cellsOf(n, false)) });
+        if (n.children) walk(n.children);
+      });
+      walk(res.tree);
+      if (sp.totalRow !== 'none') out.push({ kind: 'total', cells: [{ raw: 'Total', text: 'Total' }].concat(cellsOf({ cells: res.total }, true)) });
+    }
+    return { headers, rows: out };
+  }
+
+  function exportExcel(t, v) {
+    if (!window.XLSX) return toast('The Excel library did not load. Check your connection.', true);
+    const m = exportModel(t, v);
+    const aoa = [m.headers].concat(m.rows.map(r => r.cells.map(c => {
+      if (c.date && c.raw) { const d = E.parseDate(c.raw); return d || c.raw; }
+      return c.raw === null || c.raw === undefined ? '' : c.raw;
+    })));
+    const ws = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true });
+    ws['!cols'] = m.headers.map((h, i) => ({ wch: Math.min(48, Math.max(10, String(h).length + 2, ...m.rows.slice(0, 200).map(r => String(r.cells[i] ? r.cells[i].text : '').length + 1))) }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, v.name.slice(0, 31).replace(/[:\\/?*\[\]]/g, ' '));
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    try { XLSX.writeFile(wb, `${t.name} - ${v.name} - ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`); }
+    catch (e) { toast('The browser blocked the download.', true); }
+  }
+
+  async function copyForEmail(t, v) {
+    const m = exportModel(t, v);
+    const max = 600;
+    const rs = m.rows.length > max ? m.rows.slice(0, max) : m.rows;
+    const th = 'background:#000;color:#fff;font-weight:600;padding:6px 10px;border:1px solid #000;text-align:left;white-space:nowrap';
+    const td = 'padding:5px 10px;border:1px solid #d5dbe0;white-space:nowrap';
+    const TONE = { red: 'background:#fde3e0;color:#d81e13;font-weight:600;', amber: 'background:#fdeccc;color:#8a4b00;font-weight:600;', green: 'background:#dcf3e3;color:#13662f;font-weight:600;',
+      blue: 'background:#dde8fb;color:#1b4fa0;font-weight:600;', gray: 'background:#e7eaed;', yellow: 'background:#ffff00;color:#000;font-weight:700;' };
+    const rowsHtml = rs.map(r => {
+      const bg = r.kind === 'group' ? 'background:#eef1f3;font-weight:600;' : r.kind === 'total' ? 'background:#d5dbe0;font-weight:700;border-top:2px solid #000;' : '';
+      return '<tr>' + r.cells.map((c, i) => `<td style="${td};${bg}${c.num ? 'text-align:right;' : ''}${typeof c.raw === 'number' && c.raw < 0 ? 'color:#c81e14;' : ''}${c.tone ? TONE[c.tone] || '' : ''}${c.bold && r.kind === 'row' ? 'font-weight:600;' : ''}${i === 0 && r.level ? 'padding-left:' + (10 + r.level * 16) + 'px;' : ''}">${esc(c.text)}</td>`).join('') + '</tr>';
+    }).join('');
+    const html = `<table style="border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;font-size:12px"><thead><tr>${m.headers.map((h, i) => `<th style="${th}${i > 0 && m.rows[0] && m.rows[0].cells[i] && m.rows[0].cells[i].num ? ';text-align:right' : ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table>`;
+    const text = [m.headers.join('\t')].concat(rs.map(r => r.cells.map(c => c.text).join('\t'))).join('\n');
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+    } catch (e) {
+      const box = document.createElement('div');
+      box.contentEditable = 'true'; box.style.cssText = 'position:fixed;left:-9999px;top:0';
+      box.innerHTML = html; document.body.appendChild(box);
+      const range = document.createRange(); range.selectNodeContents(box);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      let ok = false; try { ok = document.execCommand('copy'); } catch (x) { ok = false; }
+      sel.removeAllRanges(); box.remove();
+      if (!ok) return toast('The browser did not allow copying. Use "Download Excel".', true);
+    }
+    toast(`Table copied${m.rows.length > max ? ' (first ' + max + ' rows)' : ''}. Paste it straight into your email.`);
+  }
+
+  // ================= envio de arquivo =================
+  function openUpload(file) {
+    const t = T();
+    modal(`
+      <div class="m-head"><h2>Upload ${esc(t.name)} file</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
+      <p class="m-sub">Drop the raw file exactly as you receive it. Headers are read from row ${esc(t.headerRow)}${t.headerRow > 1 ? ' (rows above it are skipped)' : ''}.</p>
+      <label class="drop" id="drop">
+        <input type="file" id="file-in" accept=".xlsx,.xlsm,.xls,.csv" hidden>
+        <strong>Drag the file here</strong><span>or click to choose one (.xlsx, .xls, .csv)</span>
+      </label>
+      <div id="up-res"></div>`, { wide: true });
+    const inp = $('#file-in'), drop = $('#drop');
+    inp.onchange = () => inp.files[0] && analyze(inp.files[0]);
+    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) analyze(f); });
+    if (file) analyze(file);
+  }
+
+  function stringify(v) {
+    if (v === null || v === undefined) return '';
+    if (v instanceof Date) {
+      const d = new Date(v.getTime() + 30000); // round off Excel's sub-minute noise
+      const hasTime = d.getHours() || d.getMinutes();
+      return E.isoDate(d, hasTime);
+    }
+    if (typeof v === 'number') return String(Math.round(v * 1e8) / 1e8);
+    return String(v).trim();
+  }
+
+  async function readWorkbook(file) {
+    if (/\.csv$/i.test(file.name)) {
+      const buf = await file.arrayBuffer();
+      let text = new TextDecoder('utf-8').decode(buf);
+      if (text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(buf); // CSV salvo sem UTF-8
+      if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+      return XLSX.read(text, { type: 'string', raw: true });
+    }
+    return XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+  }
+
+  async function parseWorkbook(file, t) {
+    const wb = await readWorkbook(file);
+    const out = [];
+    out.ignored = [];
+    for (const name of wb.SheetNames) {
+      if (isIgnored(t, name)) { out.ignored.push(name); continue; }
+      const ws = wb.Sheets[name];
+      if (!ws['!ref']) continue;
+      const rng = XLSX.utils.decode_range(ws['!ref']);
+      rng.s.r = 0; rng.s.c = 0;
+      const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true, range: rng });
+      const filled = r => (r || []).filter(x => x !== null && String(x).trim() !== '').length;
+      let hi = (t.headerRow || 1) - 1;
+      if (filled(aoa[hi]) < 2) { // configured row is empty: look for the header in the first 15 rows
+        hi = aoa.slice(0, 15).findIndex(r => filled(r) >= 2);
+        if (hi < 0) continue;
+      }
+      const hdr = aoa[hi];
+      let last = hdr.length - 1;
+      while (last >= 0 && (hdr[last] === null || String(hdr[last]).trim() === '')) last--;
+      const seen = {};
+      const columns = hdr.slice(0, last + 1).map((h, i) => {
+        let n = h === null || String(h).trim() === '' ? 'Coluna ' + XLSX.utils.encode_col(i) : String(h).trim();
+        if (seen[n]) n = n + ' (' + (++seen[n]) + ')'; else seen[n] = 1;
+        return n;
+      });
+      const data = aoa.slice(hi + 1).filter(r => filled(r) > 0).map(r => columns.map((_, i) => r[i] === undefined ? null : r[i]));
+      const types = {};
+      columns.forEach((c, i) => { types[c] = E.inferType(data.map(r => r[i])); });
+      out.push({ source: name, headerRow: hi + 1, columns, types, rows: data.map(r => r.map(stringify)) });
+    }
+    return out;
+  }
+
+  async function analyze(file) {
+    const t = T(), box = $('#up-res');
+    if (!window.XLSX) { box.innerHTML = `<p class="err">The Excel reader did not load. Check your connection and reload.</p>`; return; }
+    box.innerHTML = `<div class="state small"><div class="spin"></div><p>Reading ${esc(file.name)}…</p></div>`;
+    let sheets;
+    try { sheets = await parseWorkbook(file, t); }
+    catch (e) { box.innerHTML = `<p class="err">Could not read the file: ${esc(e.message)}</p>`; return; }
+    const ignoredNote = sheets.ignored.length ? `<p class="m-sub">Ignored as configured: ${sheets.ignored.map(esc).join(', ')}.</p>` : '';
+    if (!sheets.length) { box.innerHTML = `<p class="err">No sheet with a header row was found in this file.</p>${ignoredNote}`; return; }
+    const used = new Set();
+    t.views.forEach(v => {
+      const add = c => { if (c && !c.startsWith('c:') && !c.startsWith('m:')) used.add(v.source + '\u0001' + c); };
+      (v.filters || []).forEach(f => add(f.col)); (v.columns || []).forEach(c => add(c.col)); add(v.groupBy);
+      (v.pivot.rows || []).forEach(add); add(v.pivot.colDim); (v.pivot.measures || []).forEach(m => add(m.col));
+      (v.kpis || []).forEach(k => add(k.col)); (v.viewerFilters || []).forEach(add);
+    });
+    t.calcColumns.forEach(c => { if (c.col) used.add(c.source + '\u0001' + c.col); });
+    const rowsHtml = sheets.map((s, i) => {
+      const known = (t.schema[s.source] || {}).columns;
+      const missing = known ? known.filter(c => !s.columns.includes(c)) : [];
+      const added = known ? s.columns.filter(c => !known.includes(c)) : [];
+      const broken = missing.filter(c => used.has(s.source + '\u0001' + c));
+      return `<tr>
+        <td><label class="chk"><input type="checkbox" data-sheet="${i}" checked> <b>${esc(s.source)}</b></label></td>
+        <td class="num">${esc(s.headerRow)}</td>
+        <td class="num">${nInt(s.rows.length)}</td>
+        <td class="num">${s.columns.length}</td>
+        <td>${!known ? '<span class="tag">New sheet</span>' : (!missing.length && !added.length ? '<span class="tag ok">Same columns</span>' : '')}
+            ${missing.length ? `<span class="tag ${broken.length ? 'bad' : 'warn'}" title="${esc(missing.join(', '))}">${missing.length} column(s) missing${broken.length ? ', used in tables' : ''}</span>` : ''}
+            ${added.length ? `<span class="tag" title="${esc(added.join(', '))}">${added.length} new column(s)</span>` : ''}</td>
+      </tr>`;
+    }).join('');
+    box.innerHTML = `
+      <table class="grid up-tbl"><thead><tr><th>Sheet</th><th class="num">Header row</th><th class="num">Rows</th><th class="num">Columns</th><th>Compared with last file</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+      ${ignoredNote}
+      <p class="m-sub">The current data is kept as the "previous upload" and can be restored. Notes you typed stay linked to each row through its key column.</p>
+      <div class="prog" hidden><div></div></div>
+      <div class="m-actions"><button class="btn" data-act="modal-close">Cancel</button><button class="btn primary" id="up-go">Upload and update tracker</button></div>`;
+    $('#up-go').onclick = async () => {
+      const pick = $$('#up-res input[data-sheet]').filter(x => x.checked).map(x => sheets[+x.dataset.sheet]);
+      if (!pick.length) return toast('Select at least one sheet.', true);
+      const btn = $('#up-go'); btn.disabled = true; btn.textContent = 'Uploading…';
+      const prog = $('#up-res .prog'); prog.hidden = false;
+      const meta = { fileName: file.name, uploadedAt: new Date().toISOString(), rowCount: pick.reduce((a, s) => a + s.rows.length, 0) };
+      try {
+        await A.upload(t.id, pick.map(s => ({ source: s.source, columns: s.columns, types: s.types, rows: s.rows })), meta, f => { prog.firstElementChild.style.width = Math.round(f * 100) + '%'; });
+      } catch (e) {
+        btn.disabled = false; btn.textContent = 'Try again';
+        toast('Upload failed: ' + e.message + '. The previous data is still in place.', true);
+        return;
+      }
+      const old = S.data[t.id] || {};
+      S.data[t.id] = { sources: pick.map(s => ({ source: s.source, columns: s.columns, types: s.types, rows: s.rows })), meta, hasPrev: !!old.meta, notes: old.notes || {}, _v: Date.now() };
+      pick.forEach(s => { t.schema[s.source] = { columns: s.columns, types: s.types }; });
+      if (!t.defaultSource || !pick.find(s => s.source === t.defaultSource)) t.defaultSource = t.defaultSource || pick[0].source;
+      dirty({ now: true });
+      closeModal();
+      toast(`${t.name} updated with ${nInt(meta.rowCount)} rows.`);
+      applyPendingSupp(t);
+      render();
+    };
+  }
+
+  // ================= arquivo de apoio (ex.: CARA report) =================
+  // Só os valores trazidos (ex.: Creator) são guardados, ligados a cada linha do tracker; o arquivo em si não.
+  S.suppPending = {};
+  function currentKeys(t, f) {
+    const src = srcData(t, f.source);
+    if (!src) return [];
+    const i = src.columns.indexOf(f.matchCol);
+    if (i < 0) return [];
+    const set = new Set();
+    src.rows.forEach(r => { const k = E.normKey(r[i]); if (k) set.add(k); });
+    return [...set];
+  }
+  async function saveSupp(t, f, map, keys) {
+    const d = S.data[t.id];
+    d.notes = d.notes || {};
+    let matched = 0;
+    for (const col of f.bring || []) {
+      const field = suppKey(f, col), entries = {};
+      keys.forEach(k => { const hit = map.get(k); if (hit && !E.isBlank(hit[col])) entries[k] = hit[col]; });
+      matched = Math.max(matched, Object.keys(entries).length);
+      if (!Object.keys(entries).length) continue;
+      await A.saveNotesBulk(t.id, field, entries);
+      d.notes[field] = Object.assign(d.notes[field] || {}, entries);
+    }
+    d._nv = (d._nv || 0) + 1;
+    return matched;
+  }
+  async function applyPendingSupp(t) {
+    for (const f of t.suppFiles || []) {
+      const map = S.suppPending[t.id + '|' + f.id];
+      if (!map) continue;
+      try { const n = await saveSupp(t, f, map, currentKeys(t, f)); toast(`${f.name} applied again to the new file: ${nInt(n)} rows filled.`); render(); }
+      catch (e) { toast('Could not apply the ' + f.name + ': ' + e.message, true); }
+    }
+  }
+  function openSupp(fid, file) {
+    const t = T(), f = (t.suppFiles || []).find(x => x.id === fid);
+    if (!f) return;
+    modal(`
+      <div class="m-head"><h2>Upload ${esc(f.name)}</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
+      <p class="m-sub">Fills <b>${esc((f.bring || []).join(', '))}</b> for each row of the current ${esc(t.name)} data, matching <b>${esc(f.matchCol)}</b> with the file's <b>${esc(f.fileKey)}</b> column. Only those values are kept; the file itself is not stored.</p>
+      <label class="drop" id="drop">
+        <input type="file" id="file-in" accept=".csv,.xlsx,.xls" hidden>
+        <strong>Drag the ${esc(f.name)} here</strong><span>or click to choose it (.csv)</span>
+      </label>
+      <div id="up-res"></div>`, { wide: true });
+    const inp = $('#file-in'), drop = $('#drop');
+    inp.onchange = () => inp.files[0] && analyzeSupp(t, f, inp.files[0]);
+    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', e => { const x = e.dataTransfer.files[0]; if (x) analyzeSupp(t, f, x); });
+    if (file) analyzeSupp(t, f, file);
+  }
+  async function analyzeSupp(t, f, file) {
+    const box = $('#up-res');
+    if (!window.XLSX) { box.innerHTML = `<p class="err">The file reader did not load. Check your connection and reload.</p>`; return; }
+    box.innerHTML = `<div class="state small"><div class="spin"></div><p>Reading ${esc(file.name)}…</p></div>`;
+    let sheets;
+    try { sheets = await parseWorkbook(file, { headerRow: 1, ignoreSheets: [] }); }
+    catch (e) { box.innerHTML = `<p class="err">Could not read the file: ${esc(e.message)}</p>`; return; }
+    const lc = x => String(x).trim().toLowerCase();
+    const sh = sheets.find(x => x.columns.some(c => lc(c) === lc(f.fileKey)));
+    if (!sh) { box.innerHTML = `<p class="err">No "${esc(f.fileKey)}" column found in this file. Columns found: ${esc((sheets[0] ? sheets[0].columns : []).join(', '))}</p>`; return; }
+    const idx = c => sh.columns.findIndex(x => lc(x) === lc(c));
+    const ki = idx(f.fileKey);
+    const missing = (f.bring || []).filter(c => idx(c) < 0);
+    if (missing.length === (f.bring || []).length) { box.innerHTML = `<p class="err">None of the columns to bring (${esc((f.bring || []).join(', '))}) are in this file.</p>`; return; }
+    const map = new Map();
+    sh.rows.forEach(r => {
+      const k = E.normKey(r[ki]); if (!k) return;
+      const cur = map.get(k) || {};
+      (f.bring || []).forEach(c => { const i = idx(c); if (i >= 0 && E.isBlank(cur[c]) && !E.isBlank(r[i])) cur[c] = String(r[i]).trim(); });
+      map.set(k, cur);
+    });
+    const keys = currentKeys(t, f);
+    const hits = keys.filter(k => map.has(k));
+    const noData = !keys.length;
+    box.innerHTML = `
+      <table class="grid up-tbl"><tbody>
+        <tr><td>Rows in ${esc(f.name)}</td><td class="num">${nInt(sh.rows.length)}</td></tr>
+        <tr><td>Rows in the current ${esc(t.name)} data</td><td class="num">${nInt(keys.length)}</td></tr>
+        <tr><td>Matched</td><td class="num"><b>${nInt(hits.length)}</b></td></tr>
+        <tr><td>Not found in ${esc(f.name)}</td><td class="num">${nInt(keys.length - hits.length)}</td></tr>
+      </tbody></table>
+      ${missing.length ? `<p class="err">Missing in this file: ${esc(missing.join(', '))}.</p>` : ''}
+      <p class="m-sub">${noData ? `There is no ${esc(t.name)} data yet. The match will run when you upload it in this session.` : `Rows not found keep the value they already had, if any. If you upload a new ${esc(t.name)} file later in this session, this ${esc(f.name)} is applied to it automatically.`}</p>
+      <div class="m-actions"><button class="btn" data-act="modal-close">Cancel</button><button class="btn primary" id="up-go">${noData ? 'Keep for this session' : 'Fill in ' + esc((f.bring || []).join(', '))}</button></div>`;
+    $('#up-go').onclick = async () => {
+      S.suppPending[t.id + '|' + f.id] = map;
+      if (JSON.stringify(f.columns) !== JSON.stringify(sh.columns)) { f.columns = sh.columns; dirty(); }
+      if (noData) { closeModal(); toast(f.name + ' kept for this session.'); return; }
+      const btn = $('#up-go'); btn.disabled = true; btn.textContent = 'Saving…';
+      try { const n = await saveSupp(t, f, map, keys); closeModal(); toast(`${nInt(n)} rows filled from the ${f.name}.`); render(); }
+      catch (e) { btn.disabled = false; btn.textContent = 'Try again'; toast('Could not save: ' + e.message, true); }
+    };
+  }
+
+  async function restorePrev() {
+    const t = T();
+    if (!(await confirmDlg('Go back to the previous ' + t.name + ' upload?', 'Restore previous upload'))) return;
+    try { await A.restorePrev(t.id); S.data[t.id] = null; await ensureData(t.id, true); toast('Previous upload restored.'); }
+    catch (e) { toast(e.message, true); }
+  }
+
+  // ================= login do desenvolvedor =================
+  function askDevKey() {
+    modal(`
+      <div class="m-head"><h2>Developer sign-in</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
+      <p class="m-sub">Use the password set as <code>DEV_KEY</code> in the Apps Script. This browser will remember it.</p>
+      <form class="inline-form" id="dk-form"><input type="password" id="dk" placeholder="Password" autofocus autocomplete="current-password"><button class="btn primary">Sign in</button></form>
+      <p class="err" id="dk-err" hidden></p>`);
+    $('#dk-form').onsubmit = async e => {
+      e.preventDefault();
+      const k = $('#dk').value.trim();
+      try { await A.checkKey(k); A.setDevKey(k); S.devOk = true; closeModal(); setMode('dev'); }
+      catch (x) { const el = $('#dk-err'); el.hidden = false; el.textContent = x.message === 'dev_key' ? 'Wrong password.' : 'Error: ' + x.message; }
+    };
+  }
+  function setMode(m) {
+    if (m === 'dev' && !S.devOk) return askDevKey();
+    S.mode = m; A.LS.set('razao.mode', m); render();
+  }
+
+  // ================= eventos =================
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-act]');
+    if (!el) {
+      // fecha popovers de filtro ao clicar fora
+      $$('details.qf[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
+      return;
+    }
+    const act = el.dataset.act, t = T();
+    const vb = el.closest('.vb'), v = vb && t ? t.views.find(x => x.id === vb.dataset.vid) : null;
+    switch (act) {
+      case 'reload': location.reload(); break;
+      case 'tracker': S.tid = el.dataset.id; A.LS.set('razao.tracker', S.tid); history.replaceState(null, '', '#' + S.tid); S.edit = { kind: 'view', id: null }; render(); break;
+      case 'mode': setMode(el.dataset.m); break;
+      case 'view-tab': S.vid[t.id] = el.dataset.id; render(); break;
+      case 'retry-save': saveNow(); break;
+      case 'signout': signOut(); break;
+      case 'modal-close': closeModal(); break;
+      case 'upload': if (isDev()) openUpload(); break;
+      case 'supp': if (isDev()) openSupp(el.dataset.id); break;
+      case 'hl': if (v) { S.ui.hl[v.id] = !hlOn(v); A.LS.set('razao.hl', JSON.stringify(S.ui.hl)); el.setAttribute('aria-checked', hlOn(v)); fillView(t, v); } break;
+      case 'restore': restorePrev(); break;
+      case 'sort': {
+        if (!v) break;
+        const col = el.dataset.col, cur = S.ui.sort[v.id];
+        S.ui.sort[v.id] = !cur || cur.col !== col ? { col, dir: 'asc' } : cur.dir === 'asc' ? { col, dir: 'desc' } : null;
+        fillView(t, v); break;
+      }
+      case 'more': if (v) { S.ui.limit[v.id] = (S.ui.limit[v.id] || 300) + 500; fillView(t, v); } break;
+      case 'collapse': if (v) { const k = el.dataset.k; S.ui.collapsed[k] = !S.ui.collapsed[k]; if (!S.ui.collapsed[k]) delete S.ui.collapsed[k]; fillView(t, v); } break;
+      case 'drill': if (v) openDrill(t, v, el.dataset.i, el.dataset.c); break;
+      case 'note': editNote(el); break;
+      case 'export': if (v) exportExcel(t, v); break;
+      case 'copy': if (v) copyForEmail(t, v); break;
+      case 'qf-clear': if (v) { (S.ui.qf[v.id] || {})[el.dataset.col] = []; refreshView(t, v, true); } break;
+      default: if (window.Editor) window.Editor.click(act, el, e);
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('#modal-root').hidden) closeModal();
+    if (e.key === 'Enter' && e.target.matches('td.note')) { e.preventDefault(); editNote(e.target); }
+  });
+  let searchT;
+  document.addEventListener('input', e => {
+    const el = e.target;
+    if (el.dataset.act === 'search') {
+      const t = T(), vb = el.closest('.vb'), v = t.views.find(x => x.id === vb.dataset.vid);
+      S.ui.q[v.id] = el.value; clearTimeout(searchT); searchT = setTimeout(() => fillView(t, v), 180);
+    } else if (el.dataset.act === 'qf-search') {
+      const q = el.value.toLowerCase();
+      $$('label', el.parentElement.querySelector('.qf-list')).forEach(l => { l.hidden = !l.textContent.toLowerCase().includes(q); });
+    }
+  });
+  document.addEventListener('change', e => {
+    const el = e.target;
+    if (el.dataset.act === 'qf') {
+      const t = T(), vb = el.closest('.vb'), v = t.views.find(x => x.id === vb.dataset.vid);
+      const m = S.ui.qf[v.id] = S.ui.qf[v.id] || {};
+      const set = new Set(m[el.dataset.col] || []);
+      el.checked ? set.add(el.value) : set.delete(el.value);
+      m[el.dataset.col] = [...set];
+      refreshView(t, v, false, el.closest('details'));
+    }
+  });
+  function refreshView(t, v, rebuild, det) {
+    if (det) {
+      const sel = (S.ui.qf[v.id] || {})[det.dataset.col] || [];
+      det.querySelector('.qf-v').textContent = sel.length ? sel.length === 1 ? (sel[0] || E.EMPTY_LABEL) : sel.length + ' selected' : 'All';
+    }
+    if (rebuild) { const vb = $(`.vb[data-vid="${CSS.escape(v.id)}"]`); if (vb) { vb.outerHTML = viewShell(t, v, vb.dataset.preview === '1'); } }
+    fillView(t, v);
+  }
+  // arrastar arquivo para a página (desenvolvedor)
+  document.addEventListener('dragover', e => { if (isDev() && e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+  document.addEventListener('drop', e => {
+    if (!isDev() || e.target.closest('#drop')) return;
+    const f = e.dataTransfer && e.dataTransfer.files[0];
+    if (f) { e.preventDefault(); const t = T(); const sf = (t.suppFiles || [])[0]; if (sf && /\.csv$/i.test(f.name)) openSupp(sf.id, f); else openUpload(f); }
+  });
+  window.addEventListener('hashchange', () => { const h = location.hash.replace('#', ''); if (S.ready && T(h) && h !== S.tid) { S.tid = h; render(); } });
+
+  window.App = {
+    S, E, A, $, $$, esc, uid, T, isIgnored, trackers, locale, normView, sourcesOf, srcData, columnsOf, metaMap, labelOf, colTypes,
+    rowsOf, viewRows, refDate, orderHints, fv, defFmt, nInt, fmtDateTime, dirty, render, renderViewer, viewShell, fillView,
+    trackerHead, updatePending, DAYS, modal, closeModal, toast, confirmDlg, openUpload, openSupp, readWorkbook, parseWorkbook, suppKey, restorePrev, setMode, saveNow
+  };
+  document.addEventListener('DOMContentLoaded', init);
+})();
