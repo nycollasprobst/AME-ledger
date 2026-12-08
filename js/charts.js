@@ -9,8 +9,8 @@
   const { S, esc, $ } = A;
 
   const NS = 'http://www.w3.org/2000/svg';
-  const st = v => { S.ui.ch = S.ui.ch || {}; return (S.ui.ch[v.id] = S.ui.ch[v.id] || { aging: 'col', cust: 'bars', custN: 15, owner: 'stack', trend: 'line', trendMode: 'month', ages: null }); };
-  const cfgOf = v => Object.assign({ amount: 'Dollar Value', aging: 'Aging', agingOrder: window.AR_AGING_ORDER || '', customer: 'c:cust', customerName: 'Customer Name', owner: 'c:owner', fmt: 'usda', overdue: (window.AR_OVERDUE || []).join(', ') }, v.charts || {});
+  const st = v => { S.ui.ch = S.ui.ch || {}; return (S.ui.ch[v.id] = S.ui.ch[v.id] || { aging: 'col', cust: 'bars', custN: 15, owner: 'stack', trend: 'line', trendMode: 'month', ages: 'default' }); };
+  const cfgOf = v => Object.assign({ amount: 'Dollar Value', aging: 'Aging', agingOrder: window.AR_AGING_ORDER || '', customer: 'c:cust', customerName: 'Customer Name', owner: 'c:owner', fmt: 'usda', overdue: (window.AR_OVERDUE || []).join(', '), startWith: 'due' }, v.charts || {});
   const list = s => (Array.isArray(s) ? s : String(s || '').split(',')).map(x => String(x).trim()).filter(Boolean);
   const isDark = () => document.documentElement.dataset.theme === 'dark';
 
@@ -32,6 +32,9 @@
     const seen = new Set(order);
     rows.forEach(r => { const a = r[c.aging] == null ? '' : String(r[c.aging]); if (!seen.has(a)) { seen.add(a); order.push(a); } });
     const s = st(v);
+    // ao abrir a aba: por padrão, só os atrasados (tudo menos Not Yet Due)
+    if (s.ages === 'default') s.ages = c.startWith === 'due' ? order.filter(a => !notDue(a)) : c.startWith === 'over' ? order.filter(a => list(c.overdue).includes(a)) : null;
+    if (s.ages && (!s.ages.length || s.ages.length === order.length)) s.ages = null;
     const sel = s.ages ? s.ages.filter(a => order.includes(a)) : null;
     const inSel = a => !sel || sel.includes(a);
     const over = new Set(list(c.overdue));
@@ -110,7 +113,8 @@
     const pos = D.custs.filter(x => x.total > 0), posSum = pos.reduce((s, x) => s + x.total, 0);
     const top10 = pos.slice(0, 10).reduce((s, x) => s + x.total, 0);
     const credits = D.custs.filter(x => x.total < 0), credSum = credits.reduce((s, x) => s + x.total, 0);
-    const scopeTxt = !D.sel ? 'all aging periods' : D.sel.length === 1 ? D.sel[0] : D.sel.length + ' aging periods';
+    const same = arr => D.sel && D.sel.length === arr.length && arr.every(x => D.sel.includes(x));
+    const scopeTxt = !D.sel ? 'all aging periods' : same(D.order.filter(a => !notDue(a))) ? 'past due' : same(D.order.filter(a => list(D.c.overdue).includes(a))) ? 'over 90 days' : D.sel.length === 1 ? D.sel[0] : D.sel.length + ' aging periods';
     const top = pos[0];
     return `
       <div class="ch-t hero"><span>Balance in view</span><b>${esc(money(D.selTotal, D.fmt))}</b><em>${esc(scopeTxt)}, ${A.nInt(D.custs.length)} customers</em></div>
