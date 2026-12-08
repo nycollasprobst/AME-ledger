@@ -144,6 +144,39 @@
     async saveAccess(emails) { return call('POST', { action: 'saveAccess', key: this.devKey, emails }); },
     async revokeEmail(email) { return call('POST', { action: 'revokeEmail', key: this.devKey, email }); },
 
+    // ---------- histórico ----------
+    async archiveList(tracker) {
+      if (this.isLocal) return { entries: (local.get('archive.' + tracker) || []).map(e => Object.assign({}, e)) };
+      return call('GET', { action: 'archiveList', tracker });
+    },
+    async archiveGet(id) {
+      if (this.isLocal) { const d = local.get('archive.data.' + id); if (!d) throw new Error('Snapshot not found.'); return d; }
+      return call('GET', { action: 'archiveGet', id });
+    },
+    async archiveSave(entry) {
+      if (this.isLocal) {
+        const list = (local.get('archive.' + entry.tracker) || []).filter(e => e.id !== entry.id);
+        list.push({ id: entry.id, uploadedAt: entry.uploadedAt, fileName: entry.fileName, rowCount: entry.rowCount, summary: entry.summary, hasNotes: false });
+        if (!local.set('archive.data.' + entry.id, { data: entry.data, notes: '' })) throw new Error('local storage is full');
+        local.set('archive.' + entry.tracker, list);
+        return {};
+      }
+      return call('POST', Object.assign({ action: 'archiveSave', key: this.devKey }, entry));
+    },
+    async archiveNotes(tracker, id, notes) {
+      if (this.isLocal) {
+        const d = local.get('archive.data.' + id); if (!d) return {};
+        d.notes = notes; local.set('archive.data.' + id, d);
+        const list = local.get('archive.' + tracker) || []; const e = list.find(x => x.id === id); if (e) e.hasNotes = true; local.set('archive.' + tracker, list);
+        return {};
+      }
+      return call('POST', { action: 'archiveNotes', key: this.devKey, id, notes });
+    },
+    async archiveDelete(tracker, id) {
+      if (this.isLocal) { local.set('archive.' + tracker, (local.get('archive.' + tracker) || []).filter(e => e.id !== id)); LS.del(NS + 'archive.data.' + id); return {}; }
+      return call('POST', { action: 'archiveDelete', key: this.devKey, id });
+    },
+
     async saveNotesBulk(tracker, field, entries) {
       if (this.isLocal) {
         const d = local.get('data.' + tracker) || { sources: [], notes: {} };

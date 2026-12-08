@@ -12,7 +12,8 @@
     cfg: null, ver: 0, ready: false, mode: 'view', devOk: false, tid: null,
     vid: {}, data: {}, loading: {}, loadErr: {}, cache: new Map(),
     ui: { q: {}, qf: {}, sort: {}, limit: {}, collapsed: {} },
-    edit: { kind: 'view', id: null }, save: A.isLocal ? 'local' : 'idle', saveTimer: null, pivots: {}
+    edit: { kind: 'view', id: null }, save: A.isLocal ? 'local' : 'idle', saveTimer: null, pivots: {},
+    page: {}, snap: {}, live: {}, hist: {}
   };
 
   // ================= helpers de configuração =================
@@ -349,7 +350,7 @@
   }
 
   async function ensureData(tid, force) {
-    if (!force && (S.data[tid] || S.loading[tid])) return;
+    if (!force && (S.data[tid] || S.loading[tid] || S.snap[tid])) return;
     S.loading[tid] = true; S.loadErr[tid] = null;
     try {
       const d = await A.loadData(tid);
@@ -517,6 +518,7 @@
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   /** null quando está em dia; senão, a data em que a atualização era esperada. */
   function updatePending(t) {
+    if (S.snap[t.id]) return null;
     if (t.updateDay === '' || t.updateDay === null || t.updateDay === undefined) return null;
     const d = S.data[t.id];
     if (!d || !d.meta || !d.meta.uploadedAt) return null;
@@ -575,15 +577,17 @@
           <p class="t-blurb">${esc(t.blurb || '')}</p>
         </div>
         <div class="t-meta">
+          ${S.mode !== 'dev' && window.Hist ? `<div class="t-nav" role="group" aria-label="Show"><button data-act="page" data-p="latest" class="${S.page[t.id] !== 'history' && !S.snap[t.id] ? 'on' : ''}">Latest</button><button data-act="page" data-p="history" class="${S.page[t.id] === 'history' || S.snap[t.id] ? 'on' : ''}">History</button></div>` : ''}
           <p>${meta}</p>
           ${isDev() ? `<button class="btn primary" data-act="upload">Enviar arquivo do ${esc(t.name)}</button>` + (t.suppFiles || []).map(f => `<button class="btn ghost" data-act="supp" data-id="${esc(f.id)}">Enviar ${esc(f.name)}</button>`).join('') : ''}
         </div>
       </section>
-      ${updateBanner(t)}
+      ${S.snap[t.id] && window.Hist ? window.Hist.banner(t) : updateBanner(t)}
       ${listNotice(t)}`;
   }
 
   function renderViewer(t) {
+    if (window.Hist && S.page[t.id] === 'history' && !S.snap[t.id]) return window.Hist.render(t);
     const views = t.views.filter(v => v.published);
     let v = views.find(x => x.id === S.vid[t.id]) || views[0];
     if (v) S.vid[t.id] = v.id;
@@ -703,7 +707,7 @@
     const usr = S.ui.sort[v.id];
     rows = E.sortRows(rows, usr ? [usr] : v.sort, typeOf);
     const limit = S.ui.limit[v.id] || 300;
-    const canNote = S.devOk;
+    const canNote = S.devOk && !S.snap[t.id];
     const fmtOf = c => c.fmt && c.fmt !== 'auto' ? c.fmt : defFmt(typeOf(c.col));
     const anyTotal = cols.some(c => c.total);
 
@@ -834,7 +838,7 @@
       const m = t.manualColumns.find(x => 'm:' + x.id === a.col);
       const k = m ? attrVal(n.rows, m.keyColumn) : null;
       const val = attrVal(n.rows, a.col) || '';
-      if (S.devOk && m && k !== null) return `<td class="note" data-act="note" data-m="${esc(m.id)}" data-k="${esc(k)}" tabindex="0" title="Click to edit">${esc(val)}</td>`;
+      if (S.devOk && !S.snap[t.id] && m && k !== null) return `<td class="note" data-act="note" data-m="${esc(m.id)}" data-k="${esc(k)}" tabindex="0" title="Click to edit">${esc(val)}</td>`;
       return `<td class="note-ro">${esc(val)}</td>`;
     }
     const txt = sp.attrText(n, a);
@@ -1292,11 +1296,23 @@
       ${sheets.some(s => s.filtered) ? `<p class="m-sub">Filtro na entrada: só serão gravadas as linhas com <b>${esc(sheets.find(s => s.filtered).filtered)}</b>. As demais são descartadas.</p>` : ''}
       ${sheets.some(s => s.filtered && !s.rows.length) ? `<p class="err">Nenhuma linha passou pelo filtro de entrada. Confira se o arquivo é o certo antes de enviar.</p>` : ''}
       <p class="m-sub">Os dados atuais ficam guardados como "envio anterior" e podem ser restaurados. Comentários digitados continuam ligados a cada linha pela coluna-chave.</p>
+      <label class="chk up-hist"><input type="checkbox" id="up-hist"> <span>Este arquivo é de uma semana anterior: guardar só no histórico, sem mudar os dados atuais</span></label>
+      <div class="up-hist-d" hidden><label class="fld"><span class="fl">Data do report</span><input type="date" id="up-hist-date"></label></div>
       <div class="prog" hidden><div></div></div>
       <div class="m-actions"><button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" id="up-go">Enviar e atualizar o tracker</button></div>`;
+    const hb = $('#up-hist');
+    hb.onchange = () => { $('.up-hist-d').hidden = !hb.checked; $('#up-go').textContent = hb.checked ? 'Guardar no histórico' : 'Enviar e atualizar o tracker'; };
     $('#up-go').onclick = async () => {
       const pick = $$('#up-res input[data-sheet]').filter(x => x.checked && !x.disabled).map(x => sheets[+x.dataset.sheet]);
       if (!pick.length) return toast('Escolha pelo menos uma aba.', true);
+      if ($('#up-hist') && $('#up-hist').checked) {
+        const dv = $('#up-hist-date').value;
+        if (!dv) { $('#up-hist-date').focus(); return toast('Escolha a data do report.', true); }
+        const b2 = $('#up-go'); b2.disabled = true; b2.textContent = 'Guardando…';
+        try { await window.Hist.backfill(t, pick, file.name, dv); closeModal(); }
+        catch (e) { b2.disabled = false; b2.textContent = 'Tentar de novo'; toast('Não consegui guardar no histórico: ' + e.message, true); }
+        return;
+      }
       const btn = $('#up-go'); btn.disabled = true; btn.textContent = 'Enviando…';
       const prog = $('#up-res .prog'); prog.hidden = false;
       const meta = { fileName: file.name, uploadedAt: new Date().toISOString(), rowCount: pick.reduce((a, s) => a + s.rows.length, 0) };
@@ -1316,6 +1332,7 @@
       toast(`${t.name} atualizado com ${nInt(meta.rowCount)} linhas.`);
       applyPendingSupp(t);
       render();
+      if (window.Hist) window.Hist.afterUpload(t, old, S.data[t.id]);
     };
   }
 
@@ -1439,6 +1456,7 @@
   }
   function setMode(m) {
     if (m === 'dev' && !S.devOk) return askDevKey();
+    if (m === 'dev' && window.Hist) window.Hist.restoreAll();
     S.mode = m; A.LS.set('razao.mode', m); render();
   }
 
@@ -1480,7 +1498,9 @@
       case 'export': if (v) exportExcel(t, v); break;
       case 'copy': if (v) copyForEmail(t, v); break;
       case 'qf-clear': if (v) { (S.ui.qf[v.id] || {})[el.dataset.col] = []; refreshView(t, v, true); } break;
-      default: if (window.Editor) window.Editor.click(act, el, e);
+      default:
+        if (window.Hist && window.Hist.click(act, el, e)) break;
+        if (window.Editor) window.Editor.click(act, el, e);
     }
   });
   document.addEventListener('keydown', e => {
@@ -1531,7 +1551,7 @@
   window.App = {
     S, E, A, $, $$, esc, uid, T, isIgnored, trackers, locale, normView, sourcesOf, srcData, columnsOf, metaMap, labelOf, colTypes,
     rowsOf, viewRows, refDate, orderHints, fv, defFmt, nInt, fmtDateTime, dirty, render, renderViewer, viewShell, fillView,
-    trackerHead, updatePending, DAYS, modal, closeModal, toast, confirmDlg, openUpload, openSupp, readWorkbook, parseWorkbook, suppKey, restorePrev, setMode, saveNow
+    trackerHead, updatePending, DAYS, isDev, modal, closeModal, toast, confirmDlg, openUpload, openSupp, readWorkbook, parseWorkbook, suppKey, restorePrev, setMode, saveNow
   };
   document.addEventListener('DOMContentLoaded', init);
 })();
