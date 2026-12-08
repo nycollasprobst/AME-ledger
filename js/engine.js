@@ -185,6 +185,14 @@
     before: 'before', after: 'after', lastN: 'in the last N days', olderN: 'more than N days ago'
   };
 
+  const OP_LABEL_PT = {
+    eq: 'é igual a', neq: 'é diferente de', in: 'é um destes', nin: 'não é nenhum destes',
+    contains: 'contém', ncontains: 'não contém', starts: 'começa com',
+    gt: 'maior que', gte: 'maior ou igual a', lt: 'menor que', lte: 'menor ou igual a', between: 'entre',
+    empty: 'está vazio', nempty: 'não está vazio',
+    before: 'antes de', after: 'depois de', lastN: 'nos últimos N dias', olderN: 'há mais de N dias'
+  };
+
   function norm(v) { return isBlank(v) ? '' : String(v).trim().toLowerCase(); }
 
   function test(value, cond, type, refDate) {
@@ -283,6 +291,8 @@
 
   // ---------- agregação ----------
   const AGG_LABEL = { count: 'Row count', sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', distinct: 'Distinct count' };
+
+  const AGG_LABEL_PT = { count: 'Contagem de linhas', sum: 'Soma', avg: 'Média', min: 'Mínimo', max: 'Máximo', distinct: 'Contagem de distintos' };
 
   function aggregate(rows, agg, col) {
     if (agg === 'count') return rows.length;
@@ -442,6 +452,11 @@
     pct: 'Percent', date: 'Date', datetime: 'Date and time'
   };
 
+  const FMT_LABEL_PT = {
+    auto: 'Automático', text: 'Texto', int: 'Número inteiro', num2: 'Número (2 casas)',
+    eur: 'Euro (€)', usd: 'Dólar (US$)', usda: 'Dólar, negativos entre ( )', eura: 'Euro, negativos entre ( )', brl: 'Real (R$)', compact: 'Compacto (1,2 mi)',
+    pct: 'Percentual', date: 'Data', datetime: 'Data e hora'
+  };
   const nfCache = {};
   function nf(locale, opts) {
     const k = locale + JSON.stringify(opts);
@@ -477,7 +492,7 @@
   }
 
   const api = {
-    DAY, OPS, OP_LABEL, AGG_LABEL, FMT_LABEL, EMPTY_LABEL,
+    DAY, OPS, OP_LABEL, AGG_LABEL, FMT_LABEL, OP_LABEL_PT, AGG_LABEL_PT, FMT_LABEL_PT, EMPTY_LABEL,
     isBlank, parseDate, toNumber, isoDate, coerce, inferType,
     bucketLabels, parseEdges, compileFormula, makeCalc, normKey, calcType, materialize,
     test, isActive, applyFilters, cmp, sortRows, aggregate, distinct, pivot, keyOf, orderValues, format

@@ -47,41 +47,41 @@
   function sec(title, body, hint) { return `<section class="es"><h3>${esc(title)}</h3>${hint ? `<p class="hint">${esc(hint)}</p>` : ''}${body}</section>`; }
   function colOpts(cols, empty) {
     const g = (kind, label) => { const l = cols.filter(c => c.kind === kind); return l.length ? `<optgroup label="${label}">${l.map(c => `<option value="${esc(c.key)}">${esc(c.label)}</option>`).join('')}</optgroup>` : ''; };
-    return (empty !== undefined ? `<option value="">${esc(empty)}</option>` : '') + g('raw', 'File columns') + g('calc', 'Calculated columns') + g('manual', 'Manual columns');
+    return (empty !== undefined ? `<option value="">${esc(empty)}</option>` : '') + g('raw', 'Colunas do arquivo') + g('calc', 'Colunas calculadas') + g('manual', 'Colunas manuais');
   }
   function colSel(path, val, cols, a) {
     a = a || {};
-    let html = colOpts(cols, a.empty !== undefined ? a.empty : 'Choose a column…');
-    if (val && !cols.some(c => c.key === val)) html += `<option value="${esc(val)}">${esc(val)} (missing)</option>`;
+    let html = colOpts(cols, a.empty !== undefined ? a.empty : 'Escolha a coluna…');
+    if (val && !cols.some(c => c.key === val)) html += `<option value="${esc(val)}">${esc(val)} (não existe)</option>`;
     html = html.replace(`value="${esc(val || '')}"`, `value="${esc(val || '')}" selected`);
     return `<select data-bind="${path}"${flags(a)}>${html}</select>`;
   }
   function addSel(path, cols, label, field) {
     return `<select data-act="add-sel" data-path="${path}"${field ? ` data-field="${field}"` : ''} aria-label="${esc(label)}">${colOpts(cols, label)}</select>`;
   }
-  const del = (path, i, label) => `<button class="ic" data-act="del" data-path="${path}" data-i="${i}" aria-label="${esc(label || 'Remove')}">×</button>`;
+  const del = (path, i, label) => `<button class="ic" data-act="del" data-path="${path}" data-i="${i}" aria-label="${esc(label || 'Remover')}">×</button>`;
   const addBtn = (path, tpl, label) => `<button class="btn ghost sm" data-act="add" data-path="${path}" data-tpl="${esc(JSON.stringify(tpl))}">${esc(label)}</button>`;
-  const mv = (path, i) => `<span class="mvb"><button class="ic" data-act="mv" data-path="${path}" data-i="${i}" data-d="-1" aria-label="Move up">↑</button><button class="ic" data-act="mv" data-path="${path}" data-i="${i}" data-d="1" aria-label="Move down">↓</button></span>`;
+  const mv = (path, i) => `<span class="mvb"><button class="ic" data-act="mv" data-path="${path}" data-i="${i}" data-d="-1" aria-label="Subir">↑</button><button class="ic" data-act="mv" data-path="${path}" data-i="${i}" data-d="1" aria-label="Descer">↓</button></span>`;
 
   function fmtOpts(type) {
-    const F = E.FMT_LABEL;
+    const F = E.FMT_LABEL_PT;
     const keys = type === 'number' ? ['auto', 'int', 'num2', 'usd', 'usda', 'eur', 'eura', 'brl', 'compact', 'pct', 'text'] : type === 'date' ? ['auto', 'date', 'datetime', 'text'] : ['auto', 'text'];
     return keys.map(k => [k, F[k]]);
   }
-  const AGG_OPTS = Object.entries(E.AGG_LABEL);
-  const TONES = [['yellow', 'Yellow (bold)'], ['red', 'Red'], ['amber', 'Amber'], ['green', 'Green'], ['blue', 'Blue'], ['gray', 'Gray']];
+  const AGG_OPTS = Object.entries(E.AGG_LABEL_PT);
+  const TONES = [['yellow', 'Amarelo (negrito)'], ['red', 'Vermelho'], ['amber', 'Âmbar'], ['green', 'Verde'], ['blue', 'Azul'], ['gray', 'Cinza']];
 
   // ---------- condição (filtro, destaque, indicador) ----------
   let dlN = 0;
   function picker(path, arr, t, source, col) {
     const rows = A.rowsOf(t, source);
     const vals = rows.length ? E.distinct(rows, col, 400) : [];
-    const sum = arr.length ? `${arr.length} selected: ${arr.slice(0, 3).map(x => x || E.EMPTY_LABEL).join(', ')}${arr.length > 3 ? '…' : ''}` : 'Choose values';
+    const sum = arr.length ? `${arr.length} escolhido(s): ${arr.slice(0, 3).map(x => x || E.EMPTY_LABEL).join(', ')}${arr.length > 3 ? '…' : ''}` : 'Escolher valores';
     return `<details class="pick"><summary>${esc(sum)}</summary><div class="pick-pop">
-        ${vals.length ? `<input type="search" placeholder="Filter options" data-act="qf-search"><div class="qf-list">${vals.map(x => `<label><input type="checkbox" data-act="pick" data-path="${path}" value="${esc(x.value)}"${arr.includes(x.value) ? ' checked' : ''}><span>${esc(x.value || E.EMPTY_LABEL)}</span><em>${A.nInt(x.count)}</em></label>`).join('')}</div>`
-        : '<p class="hint">Upload a file to pick from a list. For now, type the values below.</p>'}
+        ${vals.length ? `<input type="search" placeholder="Filtrar opções" data-act="qf-search"><div class="qf-list">${vals.map(x => `<label><input type="checkbox" data-act="pick" data-path="${path}" value="${esc(x.value)}"${arr.includes(x.value) ? ' checked' : ''}><span>${esc(x.value || E.EMPTY_LABEL)}</span><em>${A.nInt(x.count)}</em></label>`).join('')}</div>`
+        : '<p class="hint">Envie um arquivo para escolher da lista. Por enquanto, digite os valores abaixo.</p>'}
       </div></details>
-      <input type="text" data-bind="${path}" data-type="list" data-rerender value="${esc(arr.join('; '))}" placeholder="or type them, separated by ;">`;
+      <input type="text" data-bind="${path}" data-type="list" data-rerender value="${esc(arr.join('; '))}" placeholder="ou digite, separados por ;">`;
   }
   function valIn(t, source, base, f, type) {
     if (f.op === 'empty' || f.op === 'nempty') return '';
@@ -92,21 +92,21 @@
     if (Array.isArray(f.v)) f.v = f.v[0] || '';
     const days = f.op === 'lastN' || f.op === 'olderN';
     const it = type === 'number' || days ? 'number' : type === 'date' ? 'date' : 'text';
-    if (f.op === 'between') return inp(base + '.v', f.v, { t: it, ph: 'from' }) + inp(base + '.v2', f.v2, { t: it, ph: 'to' });
+    if (f.op === 'between') return inp(base + '.v', f.v, { t: it, ph: 'de' }) + inp(base + '.v2', f.v2, { t: it, ph: 'até' });
     if (it === 'text') {
       const id = 'dl' + (++dlN);
       const rows = A.rowsOf(t, source);
       const vals = rows.length ? E.distinct(rows, f.col, 200) : [];
-      return inp(base + '.v', f.v, { ph: 'value', list: id }) + `<datalist id="${id}">${vals.map(x => `<option value="${esc(x.value)}">`).join('')}</datalist>`;
+      return inp(base + '.v', f.v, { ph: 'valor', list: id }) + `<datalist id="${id}">${vals.map(x => `<option value="${esc(x.value)}">`).join('')}</datalist>`;
     }
-    return inp(base + '.v', f.v, { t: it, ph: days ? 'days' : 'value' });
+    return inp(base + '.v', f.v, { t: it, ph: days ? 'dias' : 'valor' });
   }
   function condRow(t, source, cols, base, f, tail, opts) {
     const m = cols.find(c => c.key === f.col);
     const type = m ? m.type : 'text';
     const ops = E.OPS[type];
     if (!ops.includes(f.op)) f.op = type === 'date' ? 'before' : 'eq';
-    return `<div class="crow">${opts && opts.lead ? `<span class="lead">${esc(opts.lead)}</span>` : ''}${colSel(base + '.col', f.col, cols, { rr: 1, empty: opts && opts.empty || 'Choose a column…' })}${f.col ? sel(base + '.op', f.op, ops.map(o => [o, E.OP_LABEL[o]]), { rr: 1 }) + valIn(t, source, base, f, type) : ''}${tail || ''}</div>`;
+    return `<div class="crow">${opts && opts.lead ? `<span class="lead">${esc(opts.lead)}</span>` : ''}${colSel(base + '.col', f.col, cols, { rr: 1, empty: opts && opts.empty || 'Escolha a coluna…' })}${f.col ? sel(base + '.op', f.op, ops.map(o => [o, E.OP_LABEL_PT[o]]), { rr: 1 }) + valIn(t, source, base, f, type) : ''}${tail || ''}</div>`;
   }
 
   // ================= editor de tabela =================
@@ -114,37 +114,37 @@
     const cols = A.columnsOf(t, v.source), meta = new Map(cols.map(c => [c.key, c]));
     const srcs = A.sourcesOf(t);
     let h = `<div class="ed" data-obj="view">
-      <div class="ed-head"><h2>${esc(v.name || 'Untitled')}</h2>
-        <div class="ed-acts"><button class="btn ghost sm" data-act="dup-view">Duplicate</button><button class="btn ghost sm danger" data-act="del-view">Delete</button></div></div>`;
-    h += sec('General',
-      fld('Table name', inp('name', v.name, { nav: 1 })) +
-      fld('Description for readers', ta('description', v.description, { ph: 'One sentence on what this table shows' })) +
-      fld('Type', seg('type', v.type, [['list', 'Row list'], ['pivot', 'Grouped summary']])) +
-      (srcs.length > 1 ? fld('Source sheet', sel('source', v.source, srcs.map(s => [s, s]), { rr: 1 }), 'This file has more than one sheet; each table uses one.') : '') +
-      chk('published', v.published, 'Published (visible to readers)', { nav: 1 }));
-    h += sec('Filters',
-      `<div class="inline">Show rows that match ${sel('filterMode', v.filterMode, [['all', 'all conditions'], ['any', 'any condition']])}</div>` +
-      v.filters.map((f, i) => condRow(t, v.source, cols, 'filters.' + i, f, del('filters', i, 'Remove filter'))).join('') +
-      addBtn('filters', { col: '', op: 'eq', v: '' }, 'Add filter'),
-      'Only rows that pass these filters make it into the table.');
+      <div class="ed-head"><h2>${esc(v.name || 'Sem nome')}</h2>
+        <div class="ed-acts"><button class="btn ghost sm" data-act="dup-view">Duplicar</button><button class="btn ghost sm danger" data-act="del-view">Excluir</button></div></div>`;
+    h += sec('Geral',
+      fld('Nome da tabela', inp('name', v.name, { nav: 1 })) +
+      fld('Descrição para o leitor', ta('description', v.description, { ph: 'Uma frase dizendo o que a tabela mostra' })) +
+      fld('Tipo', seg('type', v.type, [['list', 'Lista de linhas'], ['pivot', 'Resumo agrupado']])) +
+      (srcs.length > 1 ? fld('Aba do arquivo', sel('source', v.source, srcs.map(s => [s, s]), { rr: 1 }), 'Este arquivo tem mais de uma aba; cada tabela usa uma.') : '') +
+      chk('published', v.published, 'Publicada (aparece para os leitores)', { nav: 1 }));
+    h += sec('Filtros',
+      `<div class="inline">Mostrar linhas que atendem a ${sel('filterMode', v.filterMode, [['all', 'todas as condições'], ['any', 'qualquer condição']])}</div>` +
+      v.filters.map((f, i) => condRow(t, v.source, cols, 'filters.' + i, f, del('filters', i, 'Remover filtro'))).join('') +
+      addBtn('filters', { col: '', op: 'eq', v: '' }, 'Adicionar filtro'),
+      'Só as linhas que passam por estes filtros entram na tabela.');
     if (v.type === 'list') {
-      h += sec('Columns', columnsEd(v, cols, meta));
-      h += sec('Group and sort',
-        fld('Group rows by', colSel('groupBy', v.groupBy, cols, { empty: 'No grouping', rr: 1 }), 'Creates blocks with subtotals that readers can collapse.') +
-        `<span class="fl">Sort by</span>` +
-        v.sort.map((s, i) => `<div class="crow">${colSel('sort.' + i + '.col', s.col, cols)}${sel('sort.' + i + '.dir', s.dir, [['asc', 'Ascending'], ['desc', 'Descending']])}${del('sort', i)}</div>`).join('') +
-        addBtn('sort', { col: '', dir: 'desc' }, 'Add sort'));
-      h += sec('Highlights', v.cond.map((c, i) => condRow(t, v.source, cols, 'cond.' + i, c,
-        sel('cond.' + i + '.tone', c.tone, TONES) + sel('cond.' + i + '.target', c.target, [['cell', 'cell only'], ['row', 'whole row']]) + del('cond', i))).join('') +
-        addBtn('cond', { col: '', op: 'gt', v: '', tone: 'red', target: 'cell' }, 'Add highlight') +
-        (v.cond.length ? chk('condOn', v.condOn !== false, 'Highlights on (readers can switch them off with the Highlights button)') : ''),
-        'Colors cells or rows that meet a condition.');
+      h += sec('Colunas', columnsEd(v, cols, meta));
+      h += sec('Agrupar e ordenar',
+        fld('Agrupar linhas por', colSel('groupBy', v.groupBy, cols, { empty: 'Sem agrupamento', rr: 1 }), 'Cria blocos com subtotal, que o leitor pode recolher.') +
+        `<span class="fl">Ordenar por</span>` +
+        v.sort.map((s, i) => `<div class="crow">${colSel('sort.' + i + '.col', s.col, cols)}${sel('sort.' + i + '.dir', s.dir, [['asc', 'Crescente'], ['desc', 'Decrescente']])}${del('sort', i)}</div>`).join('') +
+        addBtn('sort', { col: '', dir: 'desc' }, 'Adicionar ordenação'));
+      h += sec('Destaques', v.cond.map((c, i) => condRow(t, v.source, cols, 'cond.' + i, c,
+        sel('cond.' + i + '.tone', c.tone, TONES) + sel('cond.' + i + '.target', c.target, [['cell', 'só a célula'], ['row', 'a linha inteira']]) + del('cond', i))).join('') +
+        addBtn('cond', { col: '', op: 'gt', v: '', tone: 'red', target: 'cell' }, 'Adicionar destaque') +
+        (v.cond.length ? chk('condOn', v.condOn !== false, 'Destaques ligados (o leitor pode desligar no botão Highlights)') : ''),
+        'Pinta células ou linhas que atendem a uma condição.');
     } else {
-      h += sec('Summary', pivotEd(v, cols, t));
+      h += sec('Resumo', pivotEd(v, cols, t));
     }
-    h += sec('Headline figures', kpiEd(t, v, cols), 'The first one is shown large; the others sit beside it.');
-    h += sec('Reader filters', chipsEd('viewerFilters', v.viewerFilters, cols, meta), 'Shown as menus above the table for readers.');
-    if (v.type === 'pivot') h += sec('Drill-down columns', chipsEd('pivot.detail', v.pivot.detail, cols, meta), 'Columns shown when a reader clicks a value. Leave empty to pick automatically.');
+    h += sec('Indicadores no topo', kpiEd(t, v, cols), 'O primeiro aparece em destaque; os outros ficam ao lado.');
+    h += sec('Filtros para o leitor', chipsEd('viewerFilters', v.viewerFilters, cols, meta), 'Viram menus acima da tabela para quem está lendo.');
+    if (v.type === 'pivot') h += sec('Detalhe ao clicar num valor', chipsEd('pivot.detail', v.pivot.detail, cols, meta), 'Colunas da janela de detalhe. Vazio: escolha automática.');
     return h + '</div>';
   }
 
@@ -154,12 +154,12 @@
       const numeric = type === 'number';
       return `<div class="colrow${m ? '' : ' missing'}">
         ${mv('columns', i)}
-        <div class="cr-main"><span class="cr-name">${esc(m ? m.label : c.col)}${m ? '' : ' (not in the file)'}</span>
-          <div class="cr-opts">${inp('columns.' + i + '.label', c.label || '', { ph: 'Label (optional)' })}${sel('columns.' + i + '.fmt', c.fmt || 'auto', fmtOpts(type))}${numeric ? chk('columns.' + i + '.total', c.total, 'Total') : ''}</div></div>
-        ${del('columns', i, 'Remove column')}</div>`;
+        <div class="cr-main"><span class="cr-name">${esc(m ? m.label : c.col)}${m ? '' : ' (não existe no arquivo)'}</span>
+          <div class="cr-opts">${inp('columns.' + i + '.label', c.label || '', { ph: 'Rótulo (opcional)' })}${sel('columns.' + i + '.fmt', c.fmt || 'auto', fmtOpts(type))}${numeric ? chk('columns.' + i + '.total', c.total, 'Somar') : ''}</div></div>
+        ${del('columns', i, 'Remover coluna')}</div>`;
     }).join('');
     const avail = cols.filter(c => !v.columns.some(x => x.col === c.key));
-    return list + `<div class="addrow">${addSel('columns', avail, 'Add column…', 'col')}<button class="btn ghost sm" data-act="add-all-cols">Add all</button>${v.columns.length ? '<button class="btn ghost sm" data-act="clear" data-path="columns">Clear</button>' : ''}</div>`;
+    return list + `<div class="addrow">${addSel('columns', avail, 'Adicionar coluna…', 'col')}<button class="btn ghost sm" data-act="add-all-cols">Todas</button>${v.columns.length ? '<button class="btn ghost sm" data-act="clear" data-path="columns">Limpar</button>' : ''}</div>`;
   }
 
   function pivotEd(v, cols, t) {
@@ -168,39 +168,39 @@
     const numCols = cols.filter(c => c.type === 'number');
     const dims = cols.filter(c => c.type !== 'number' || c.kind === 'calc');
     const flat = p.layout === 'flat';
-    const lbl = c => `<input type="text" data-act="plabel" data-col="${esc(c)}" value="${esc(p.labels[c] || '')}" placeholder="Header (optional)" aria-label="Header for ${esc(c)}">`;
+    const lbl = c => `<input type="text" data-act="plabel" data-col="${esc(c)}" value="${esc(p.labels[c] || '')}" placeholder="Cabeçalho (opcional)" aria-label="Cabeçalho de ${esc(c)}">`;
     // valores conhecidos da coluna que vira colunas (para destaques)
     let colVals = String(p.colOrder || '').split(',').map(x => x.trim()).filter(Boolean);
     if (p.colDim) { const rs = A.rowsOf(t, v.source); if (rs.length) E.distinct(rs, p.colDim, 60).forEach(x => { if (x.value && !colVals.some(c => c.toLowerCase() === x.value.toLowerCase())) colVals.push(x.value); }); }
-    let h = fld('Layout', seg('pivot.layout', p.layout || 'nested', [['flat', 'One row per group'], ['nested', 'Nested with subtotals']])) +
-      `<span class="fl">Group rows by</span>` +
+    let h = fld('Formato', seg('pivot.layout', p.layout || 'nested', [['flat', 'Uma linha por grupo'], ['nested', 'Aninhado com subtotais']])) +
+      `<span class="fl">Agrupar linhas por</span>` +
       p.rows.map((c, i) => `<div class="crow">${colSel('pivot.rows.' + i, c, cols, { rr: 1 })}${c ? lbl(c) : ''}${mv('pivot.rows', i)}${del('pivot.rows', i)}</div>`).join('') +
-      (p.rows.length < (flat ? 4 : 3) ? `<div class="addrow">${addSel('pivot.rows', cols, p.rows.length ? (flat ? 'Add another grouping column…' : 'Add sub-level…') : 'Choose a column…')}</div>` : '');
+      (p.rows.length < (flat ? 4 : 3) ? `<div class="addrow">${addSel('pivot.rows', cols, p.rows.length ? (flat ? 'Adicionar outra coluna de agrupamento…' : 'Adicionar subnível…') : 'Escolha a coluna…')}</div>` : '');
     if (flat) {
-      h += `<span class="fl">Info columns</span><p class="hint">Show a value of each group without splitting it, e.g. the OTC owner of each customer (most frequent value). Manual columns stay editable here.</p>` +
-        p.attrs.map((a, i) => `<div class="crow">${colSel('pivot.attrs.' + i + '.col', a.col, cols, { rr: 1 })}${inp('pivot.attrs.' + i + '.label', a.label, { ph: 'Header (optional)' })}${sel('pivot.attrs.' + i + '.pos', a.pos || 'before', [['before', 'before the groups'], ['middle', 'after the groups'], ['after', 'after the totals']])}${(cols.find(c => c.key === a.col) || {}).type === 'number' ? sel('pivot.attrs.' + i + '.fmt', a.fmt || 'auto', fmtOpts('number')) : ''}${mv('pivot.attrs', i)}${del('pivot.attrs', i)}</div>`).join('') +
-        addBtn('pivot.attrs', { col: '', label: '', pos: 'before' }, 'Add info column');
+      h += `<span class="fl">Colunas de informação</span><p class="hint">Mostram um valor de cada grupo sem dividi-lo, por exemplo o OTC owner de cada cliente (o valor mais frequente). Colunas manuais continuam editáveis aqui.</p>` +
+        p.attrs.map((a, i) => `<div class="crow">${colSel('pivot.attrs.' + i + '.col', a.col, cols, { rr: 1 })}${inp('pivot.attrs.' + i + '.label', a.label, { ph: 'Cabeçalho (opcional)' })}${sel('pivot.attrs.' + i + '.pos', a.pos || 'before', [['before', 'antes dos grupos'], ['middle', 'depois dos grupos'], ['after', 'depois dos totais']])}${(cols.find(c => c.key === a.col) || {}).type === 'number' ? sel('pivot.attrs.' + i + '.fmt', a.fmt || 'auto', fmtOpts('number')) : ''}${mv('pivot.attrs', i)}${del('pivot.attrs', i)}</div>`).join('') +
+        addBtn('pivot.attrs', { col: '', label: '', pos: 'before' }, 'Adicionar coluna de informação');
     }
-    h += fld('Split into columns by', colSel('pivot.colDim', p.colDim, dims, { empty: 'Nothing (measures only)', rr: 1 }), 'E.g. Aging, entity, status.');
+    h += fld('Abrir em colunas por', colSel('pivot.colDim', p.colDim, dims, { empty: 'Nada (só as medidas)', rr: 1 }), 'Ex.: Aging, entidade, status.');
     if (p.colDim) {
-      h += fld('Column order', inp('pivot.colOrder', p.colOrder, { ph: colVals.join(', ') || 'Not Yet Due, 1-30 days, …', rr: 1 }), 'Comma-separated. Values not listed go at the end, alphabetically.') +
-        fld('Header of the label column', lbl(p.colDim));
+      h += fld('Ordem das colunas', inp('pivot.colOrder', p.colOrder, { ph: colVals.join(', ') || 'Not Yet Due, 1-30 days, …', rr: 1 }), 'Separadas por vírgula. Valores não listados vão para o fim, em ordem alfabética.') +
+        fld('Cabeçalho da coluna de rótulos', lbl(p.colDim));
     }
-    h += `<span class="fl">Measures</span>` +
-      p.measures.map((m, i) => `<div class="crow">${sel('pivot.measures.' + i + '.agg', m.agg, AGG_OPTS, { rr: 1 })}${m.agg === 'count' ? '' : colSel('pivot.measures.' + i + '.col', m.col, m.agg === 'distinct' ? cols : numCols, { rr: 1 })}${inp('pivot.measures.' + i + '.label', m.label, { ph: 'Label' })}${sel('pivot.measures.' + i + '.fmt', m.fmt || 'auto', fmtOpts('number'))}${p.measures.length > 1 ? del('pivot.measures', i) : ''}</div>`).join('') +
-      addBtn('pivot.measures', { agg: 'sum', col: '', label: '', fmt: 'auto' }, 'Add measure') +
-      fld('Total column header', inp('pivot.totalLabel', p.totalLabel, { ph: 'Total' })) +
-      fld('Totals row', sel('pivot.totalRow', p.totalRow || 'all', [['all', 'every column'], ['grand', 'grand total only'], ['none', 'no totals row']])) +
-      `<div class="crow"><span class="lead">Sort groups by</span>${sel('pivot.sortBy', p.sortBy, [['label', 'group name']].concat(p.measures.map((m, i) => ['m' + i, m.label || 'measure ' + (i + 1)])))}${sel('pivot.sortDir', p.sortDir, [['asc', 'ascending'], ['desc', 'descending']])}</div>` +
-      `<div class="crow"><span class="lead">Show only the top</span>${inp('pivot.topN', p.topN || '', { t: 'number', type: 'num', ph: 'all', rr: 1 })}<span class="lead">groups</span></div>` +
-      (p.topN > 0 ? chk('pivot.topOther', p.topOther, 'Add an "Other" row with the rest') : '');
+    h += `<span class="fl">Medidas</span>` +
+      p.measures.map((m, i) => `<div class="crow">${sel('pivot.measures.' + i + '.agg', m.agg, AGG_OPTS, { rr: 1 })}${m.agg === 'count' ? '' : colSel('pivot.measures.' + i + '.col', m.col, m.agg === 'distinct' ? cols : numCols, { rr: 1 })}${inp('pivot.measures.' + i + '.label', m.label, { ph: 'Rótulo' })}${sel('pivot.measures.' + i + '.fmt', m.fmt || 'auto', fmtOpts('number'))}${p.measures.length > 1 ? del('pivot.measures', i) : ''}</div>`).join('') +
+      addBtn('pivot.measures', { agg: 'sum', col: '', label: '', fmt: 'auto' }, 'Adicionar medida') +
+      fld('Cabeçalho da coluna de total', inp('pivot.totalLabel', p.totalLabel, { ph: 'Total' })) +
+      fld('Linha de total', sel('pivot.totalRow', p.totalRow || 'all', [['all', 'em todas as colunas'], ['grand', 'só no total geral'], ['none', 'sem linha de total']])) +
+      `<div class="crow"><span class="lead">Ordenar grupos por</span>${sel('pivot.sortBy', p.sortBy, [['label', 'nome do grupo']].concat(p.measures.map((m, i) => ['m' + i, m.label || 'medida ' + (i + 1)])))}${sel('pivot.sortDir', p.sortDir, [['asc', 'crescente'], ['desc', 'decrescente']])}</div>` +
+      `<div class="crow"><span class="lead">Mostrar só os</span>${inp('pivot.topN', p.topN || '', { t: 'number', type: 'num', ph: 'todos', rr: 1 })}<span class="lead">maiores grupos</span></div>` +
+      (p.topN > 0 ? chk('pivot.topOther', p.topOther, 'Juntar o resto numa linha "Other"') : '');
     if (p.colDim) {
-      const cvOpts = [['*', 'any value column'], ['__total', 'the total column']].concat(colVals.map(c => [c, c]));
-      h += `<span class="fl">Highlights</span><p class="hint">Color cells of a column when the value meets a condition.</p>` +
-        p.cond.map((c, i) => `<div class="crow">${sel('pivot.cond.' + i + '.cv', c.cv, cvOpts)}${sel('pivot.cond.' + i + '.op', c.op, ['gt', 'gte', 'lt', 'lte', 'between', 'eq', 'neq'].map(o => [o, E.OP_LABEL[o]]), { rr: 1 })}${inp('pivot.cond.' + i + '.v', c.v, { t: 'number', ph: c.op === 'between' ? 'from' : 'value' })}${c.op === 'between' ? inp('pivot.cond.' + i + '.v2', c.v2, { t: 'number', ph: 'to' }) : ''}${sel('pivot.cond.' + i + '.tone', c.tone, TONES)}${del('pivot.cond', i)}</div>`).join('') +
-        addBtn('pivot.cond', { cv: colVals[0] || '*', op: 'gt', v: '0', tone: 'yellow' }, 'Add highlight') +
-        (p.cond.length ? chk('condOn', v.condOn !== false, 'Highlights on (readers can switch them off with the Highlights button)') : '') +
-        chk('pivot.heat', p.heat, 'Heat map on cells');
+      const cvOpts = [['*', 'qualquer coluna de valor'], ['__total', 'a coluna de total']].concat(colVals.map(c => [c, c]));
+      h += `<span class="fl">Destaques</span><p class="hint">Pinta as células de uma coluna quando o valor atende a uma condição.</p>` +
+        p.cond.map((c, i) => `<div class="crow">${sel('pivot.cond.' + i + '.cv', c.cv, cvOpts)}${sel('pivot.cond.' + i + '.op', c.op, ['gt', 'gte', 'lt', 'lte', 'between', 'eq', 'neq'].map(o => [o, E.OP_LABEL_PT[o]]), { rr: 1 })}${inp('pivot.cond.' + i + '.v', c.v, { t: 'number', ph: c.op === 'between' ? 'de' : 'valor' })}${c.op === 'between' ? inp('pivot.cond.' + i + '.v2', c.v2, { t: 'number', ph: 'até' }) : ''}${sel('pivot.cond.' + i + '.tone', c.tone, TONES)}${del('pivot.cond', i)}</div>`).join('') +
+        addBtn('pivot.cond', { cv: colVals[0] || '*', op: 'gt', v: '0', tone: 'yellow' }, 'Adicionar destaque') +
+        (p.cond.length ? chk('condOn', v.condOn !== false, 'Destaques ligados (o leitor pode desligar no botão Highlights)') : '') +
+        chk('pivot.heat', p.heat, 'Mapa de calor nas células');
     }
     return h;
   }
@@ -210,66 +210,66 @@
     return v.kpis.map((k, i) => {
       if (!k.filter) k.filter = { col: '', op: 'eq', v: '' };
       return `<div class="kpirow">
-        <div class="crow">${inp('kpis.' + i + '.label', k.label, { ph: 'Figure name' })}${sel('kpis.' + i + '.agg', k.agg, AGG_OPTS, { rr: 1 })}${k.agg === 'count' ? '' : colSel('kpis.' + i + '.col', k.col, k.agg === 'distinct' ? cols : numCols)}${sel('kpis.' + i + '.fmt', k.fmt || 'auto', fmtOpts('number'))}${mv('kpis', i)}${del('kpis', i)}</div>
-        ${condRow(t, v.source, cols, 'kpis.' + i + '.filter', k.filter, '', { lead: 'only when', empty: 'always (no condition)' })}
+        <div class="crow">${inp('kpis.' + i + '.label', k.label, { ph: 'Nome do indicador' })}${sel('kpis.' + i + '.agg', k.agg, AGG_OPTS, { rr: 1 })}${k.agg === 'count' ? '' : colSel('kpis.' + i + '.col', k.col, k.agg === 'distinct' ? cols : numCols)}${sel('kpis.' + i + '.fmt', k.fmt || 'auto', fmtOpts('number'))}${mv('kpis', i)}${del('kpis', i)}</div>
+        ${condRow(t, v.source, cols, 'kpis.' + i + '.filter', k.filter, '', { lead: 'só quando', empty: 'sempre (sem condição)' })}
       </div>`;
-    }).join('') + addBtn('kpis', { label: '', agg: 'sum', col: '', fmt: 'auto' }, 'Add figure');
+    }).join('') + addBtn('kpis', { label: '', agg: 'sum', col: '', fmt: 'auto' }, 'Adicionar indicador');
   }
 
   function chipsEd(path, arr, cols, meta) {
-    return `<div class="chips">${arr.map((c, i) => `<span class="chip">${esc(meta.has(c) ? meta.get(c).label : c + ' (missing)')}<button data-act="del" data-path="${path}" data-i="${i}" aria-label="Remove">×</button></span>`).join('')}</div>` +
-      `<div class="addrow">${addSel(path, cols.filter(c => !arr.includes(c.key)), 'Add column…')}</div>`;
+    return `<div class="chips">${arr.map((c, i) => `<span class="chip">${esc(meta.has(c) ? meta.get(c).label : c + ' (não existe)')}<button data-act="del" data-path="${path}" data-i="${i}" aria-label="Remover">×</button></span>`).join('')}</div>` +
+      `<div class="addrow">${addSel(path, cols.filter(c => !arr.includes(c.key)), 'Adicionar coluna…')}</div>`;
   }
 
   // ================= colunas calculadas =================
-  const CALC_TYPES = [['lookup', 'Look up in a list'], ['days', 'Days since a date'], ['bucket', 'Value buckets'], ['map', 'Value mapping'], ['formula', 'Formula']];
+  const CALC_TYPES = [['lookup', 'Buscar numa lista'], ['days', 'Dias desde uma data'], ['bucket', 'Faixas de valores'], ['map', 'De-para'], ['formula', 'Fórmula']];
   function edCalc(t, c) {
     const idx = t.calcColumns.indexOf(c);
     const earlier = new Set(t.calcColumns.slice(0, idx).map(x => 'c:' + x.id));
     const cols = A.columnsOf(t, c.source).filter(x => x.kind === 'raw' || earlier.has(x.key));
     let p = '';
     if (c.type === 'days') {
-      p = fld('Date column', colSel('col', c.col, cols.filter(x => x.type === 'date'), { rr: 1 })) +
-        fld('Count up to', sel('ref', c.ref || 'upload', [['upload', 'the date the file was uploaded'], ['today', 'today (the day someone opens it)']], { rr: 1 }),
-          'Positive = the date has passed. E.g. days past due from the due date.');
+      p = fld('Coluna de data', colSel('col', c.col, cols.filter(x => x.type === 'date'), { rr: 1 })) +
+        fld('Contar até', sel('ref', c.ref || 'upload', [['upload', 'a data em que o arquivo foi enviado'], ['today', 'hoje (o dia em que alguém abre)']], { rr: 1 }),
+          'Resultado positivo = a data já passou. Ex.: dias de atraso a partir do vencimento.');
     } else if (c.type === 'bucket') {
       const labels = E.bucketLabels(c);
-      p = fld('Numeric column', colSel('col', c.col, cols.filter(x => x.type === 'number'), { rr: 1 })) +
-        fld('Bucket limits', inp('edges', c.edges, { ph: '0, 30, 60, 90', rr: 1 }), 'Each number closes a bucket (inclusive).') +
-        fld('Bucket names (optional)', inp('labels', c.labels, { ph: labels.join(', '), rr: 1 }), 'Comma-separated, in order. Leave empty to use automatic names.') +
+      p = fld('Coluna numérica', colSel('col', c.col, cols.filter(x => x.type === 'number'), { rr: 1 })) +
+        fld('Limites das faixas', inp('edges', c.edges, { ph: '0, 30, 60, 90', rr: 1 }), 'Cada número fecha uma faixa (inclusive).') +
+        fld('Nomes das faixas (opcional)', inp('labels', c.labels, { ph: labels.join(', '), rr: 1 }), 'Separados por vírgula, na ordem. Deixe vazio para usar os nomes automáticos.') +
         `<div class="chips ro">${labels.map(l => `<span class="chip">${esc(l)}</span>`).join('')}</div>`;
     } else if (c.type === 'lookup') {
       const lists = S.cfg.lists || {};
       const L = lists[c.list];
       const lc = L ? L.columns.map(x => [x, x]) : [];
-      p = fld('Value to look up', colSel('col', c.col, cols, { rr: 1 }), 'Works like XLOOKUP. Spaces, capital letters and leading zeros are ignored when matching.') +
-        fld('Look it up in', sel('list', c.list, Object.keys(lists).map(id => [id, lists[id].name || id]), { rr: 1 })) +
-        (L ? fld('Matching list column', sel('listKey', c.listKey, lc, { rr: 1 })) + fld('Bring back', sel('ret', c.ret, lc, { rr: 1 })) : '') +
-        fld('When not found', inp('fallbackText', c.fallbackText, { ph: 'leave blank' }));
+      p = fld('Valor a buscar', colSel('col', c.col, cols, { rr: 1 }), 'Funciona como o PROCX (XLOOKUP). Espaços, maiúsculas e zeros à esquerda são ignorados no cruzamento.') +
+        fld('Buscar na lista', sel('list', c.list, Object.keys(lists).map(id => [id, lists[id].name || id]), { rr: 1 })) +
+        (L ? fld('Coluna da lista para cruzar', sel('listKey', c.listKey, lc, { rr: 1 })) + fld('Trazer a coluna', sel('ret', c.ret, lc, { rr: 1 })) : '') +
+        fld('Quando não encontrar', inp('fallbackText', c.fallbackText, { ph: 'deixar em branco' }));
       const rows = A.rowsOf(t, c.source);
       if (rows.length && c.col) {
         const keys = new Set(rows.map(r => E.normKey(r[c.col])).filter(Boolean));
         const miss = new Set(rows.filter(r => E.isBlank(r['c:' + c.id]) && E.normKey(r[c.col])).map(r => E.normKey(r[c.col])));
-        p += `<p class="hint">${A.nInt(keys.size - miss.size)} of ${A.nInt(keys.size)} values found in the list.${miss.size ? ` <button class="link" data-act="ed" data-kind="list" data-id="${esc(c.list)}">See the ${A.nInt(miss.size)} missing</button>` : ''}</p>`;
+        p += `<p class="hint">${A.nInt(keys.size - miss.size)} de ${A.nInt(keys.size)} valores encontrados na lista.${miss.size ? ` <button class="link" data-act="ed" data-kind="list" data-id="${esc(c.list)}">Ver os ${A.nInt(miss.size)} que faltam</button>` : ''}</p>`;
       }
     } else if (c.type === 'map') {
-      p = fld('Source column', colSel('col', c.col, cols, { rr: 1 })) +
-        fld('Rules (one per line)', ta('mapping', c.mapping, { rows: 6, ph: 'BR1 => Brazil\nMX1 => Mexico' }), 'Format: original value => new value. Not case-sensitive.') +
-        fld('When no rule matches', sel('fallback', c.fallback || 'keep', [['keep', 'keep the original value'], ['text', 'use a fixed text']], { rr: 1 })) +
-        (c.fallback === 'text' ? fld('Fixed text', inp('fallbackText', c.fallbackText, { ph: 'Other' })) : '');
+      p = fld('Coluna de origem', colSel('col', c.col, cols, { rr: 1 })) +
+        fld('Regras (uma por linha)', ta('mapping', c.mapping, { rows: 6, ph: 'GNK => Holanda\nGS5 => Reino Unido' }), 'Formato: valor original => novo valor. Não diferencia maiúsculas.') +
+        fld('Quando não houver regra', sel('fallback', c.fallback || 'keep', [['keep', 'manter o valor original'], ['text', 'usar um texto fixo']], { rr: 1 })) +
+        (c.fallback === 'text' ? fld('Texto fixo', inp('fallbackText', c.fallbackText, { ph: 'Outros' })) : '');
     } else {
-      p = fld('Formula', ta('expr', c.expr, { rows: 4, ph: "[Days Late] > 90 ? 'Critical' : 'Normal'" }),
-        'Use [Column name]. Functions: num(x) turns a value into a number, days(date) counts days up to the upload. JavaScript operators: + - * / > < ? :') +
-        fld('Result type', sel('resultType', c.resultType || 'number', [['number', 'number'], ['text', 'text'], ['date', 'date']], { rr: 1 }));
+      p = fld('Fórmula', ta('expr', c.expr, { rows: 4, ph: "[Days Late] > 90 ? 'Crítico' : 'Normal'" }),
+        'Use [Nome da coluna]. Funções: num(x) converte em número, days(data) conta dias até o envio. Operadores de JavaScript: + - * / > < ? :') +
+        fld('O resultado é', sel('resultType', c.resultType || 'number', [['number', 'número'], ['text', 'texto'], ['date', 'data']], { rr: 1 }));
     }
     const rows = A.rowsOf(t, c.source);
     const dist = rows.length ? E.distinct(rows, 'c:' + c.id, 14) : [];
     const fmt = x => A.fv(x, 'auto', E.calcType(c));
     return `<div class="ed" data-obj="calc">
-      <div class="ed-head"><h2>${esc(c.label || 'Calculated column')}</h2><div class="ed-acts"><button class="btn ghost sm danger" data-act="del-calc">Delete</button></div></div>
-      ${sec('Definition', fld('Column name', inp('label', c.label, { nav: 1 })) + (A.sourcesOf(t).length > 1 ? fld('Source sheet', sel('source', c.source, A.sourcesOf(t).map(s => [s, s]), { rr: 1 })) : '') + fld('Calculation', seg('type', c.type, CALC_TYPES)) + p)}
-      ${sec('Result on current data', dist.length ? `<table class="grid mini"><thead><tr><th>Value</th><th class="num">Rows</th></tr></thead><tbody>${dist.map(x => `<tr><td>${esc(x.value === '' ? E.EMPTY_LABEL : fmt(x.value))}</td><td class="num">${A.nInt(x.count)}</td></tr>`).join('')}</tbody></table>` : '<p class="hint">Upload a file to see the result.</p>',
-        'Calculated columns can use the ones listed before them.')}
+      <div class="ed-head"><h2>${esc(c.label || 'Coluna calculada')}</h2><div class="ed-acts"><button class="btn ghost sm danger" data-act="del-calc">Excluir</button></div></div>
+      ${sec('Definição', fld('Nome da coluna', inp('label', c.label, { nav: 1 })) + (A.sourcesOf(t).length > 1 ? fld('Aba do arquivo', sel('source', c.source, A.sourcesOf(t).map(s => [s, s]), { rr: 1 })) : '') + fld('Tipo de cálculo', seg('type', c.type, CALC_TYPES)) + p)}
+      ${sec('Resultado nos dados atuais', dist.length ? `<table class="grid mini"><thead><tr><th>Valor</th><th class="num">Linhas</th></tr></thead><tbody>${dist.map(x => `<tr><td>${esc(x.value === '' ? E.EMPTY_LABEL : fmt(x.value))}</td><td class="num">${A.nInt(x.count)}</td></tr>`).join('')}</tbody></table>` : '<p class="hint">Envie um arquivo para ver o resultado.</p>',
+        'Colunas calculadas podem usar as que vêm antes delas na lista.')}
     </div>`;
   }
 
@@ -277,14 +277,14 @@
     const cols = A.columnsOf(t, m.source).filter(x => x.kind === 'raw');
     const d = S.data[t.id], n = d && d.notes && d.notes[m.id] ? Object.keys(d.notes[m.id]).length : 0;
     return `<div class="ed" data-obj="manual">
-      <div class="ed-head"><h2>${esc(m.label || 'Manual column')}</h2><div class="ed-acts"><button class="btn ghost sm danger" data-act="del-manual">Delete</button></div></div>
-      ${sec('Definition',
-        fld('Column name', inp('label', m.label, { nav: 1 })) +
-        (A.sourcesOf(t).length > 1 ? fld('Source sheet', sel('source', m.source, A.sourcesOf(t).map(s => [s, s]), { rr: 1 })) : '') +
-        fld('Key column', colSel('keyColumn', m.keyColumn, cols, { rr: 1 }), 'Uniquely identifies each row (e.g. Reference). What you type stays linked to that row in future files.') +
-        fld('Field type', sel('type', m.type || 'text', [['text', 'free text'], ['select', 'list of options']], { rr: 1 })) +
-        (m.type === 'select' ? fld('Options', inp('options', m.options, { ph: 'Chased, Waiting on customer, Escalated' }), 'Comma-separated.') : ''))}
-      ${sec('How to use it', `<p class="hint">Add this column to a row-list table. While signed in as developer, click a cell to type; it saves right away. ${n ? `${A.nInt(n)} values filled in so far.` : ''}</p>`)}
+      <div class="ed-head"><h2>${esc(m.label || 'Coluna manual')}</h2><div class="ed-acts"><button class="btn ghost sm danger" data-act="del-manual">Excluir</button></div></div>
+      ${sec('Definição',
+        fld('Nome da coluna', inp('label', m.label, { nav: 1 })) +
+        (A.sourcesOf(t).length > 1 ? fld('Aba do arquivo', sel('source', m.source, A.sourcesOf(t).map(s => [s, s]), { rr: 1 })) : '') +
+        fld('Coluna-chave', colSel('keyColumn', m.keyColumn, cols, { rr: 1 }), 'Identifica cada linha de forma única (ex.: Reference). O que você digitar continua ligado à linha nos próximos arquivos.') +
+        fld('Tipo de campo', sel('type', m.type || 'text', [['text', 'texto livre'], ['select', 'lista de opções']], { rr: 1 })) +
+        (m.type === 'select' ? fld('Opções', inp('options', m.options, { ph: 'Cobrado, Aguardando cliente, Escalado' }), 'Separadas por vírgula.') : ''))}
+      ${sec('Como usar', `<p class="hint">Adicione esta coluna a uma tabela do tipo lista. Com a senha de desenvolvedor ativa, clique na célula para escrever; o valor é salvo na hora. ${n ? `Hoje há ${A.nInt(n)} valores preenchidos.` : ''}</p>`)}
     </div>`;
   }
 
@@ -293,42 +293,42 @@
     const d = S.data[t.id];
     const srcs = A.sourcesOf(t);
     const ov = t.typeOverrides;
-    const TY = [['', 'as detected'], ['text', 'text'], ['number', 'number'], ['date', 'date']];
-    const tyLabel = { text: 'text', number: 'number', date: 'date' };
+    const TY = [['', 'como detectado'], ['text', 'texto'], ['number', 'número'], ['date', 'data']];
+    const tyLabel = { text: 'texto', number: 'número', date: 'data' };
     const srcTables = srcs.map(s => {
       const sd = A.srcData(t, s);
       const cols = sd ? sd.columns : (t.schema[s] || {}).columns || [];
       const det = Object.assign({}, (t.schema[s] || {}).types, sd ? sd.types : {});
       const sample = {};
       if (sd) cols.forEach((c, i) => { const r = sd.rows.find(r => r[i] !== '' && r[i] !== null); sample[c] = r ? r[i] : ''; });
-      return `<h4 class="src-h">${esc(s)} <span class="hint">${cols.length} columns${sd ? ', ' + A.nInt(sd.rows.length) + ' rows' : ', no data yet'}</span></h4>
-        <div class="tbl-wrap"><table class="grid mini"><thead><tr><th>Column</th><th>Detected</th><th>Treat as</th><th>Example</th></tr></thead><tbody>
-        ${cols.map(c => `<tr><td>${esc(c)}</td><td>${esc(tyLabel[det[c]] || 'text')}</td><td><select data-act="type-ov" data-src="${esc(s)}" data-col="${esc(c)}" aria-label="Type of ${esc(c)}">${opt(TY, (ov[s] || {})[c] || '')}</select></td><td class="long" title="${esc(sample[c] || '')}">${esc(String(sample[c] || '').slice(0, 40))}</td></tr>`).join('')}
+      return `<h4 class="src-h">${esc(s)} <span class="hint">${cols.length} colunas${sd ? ', ' + A.nInt(sd.rows.length) + ' linhas' : ', sem dados ainda'}</span></h4>
+        <div class="tbl-wrap"><table class="grid mini"><thead><tr><th>Coluna</th><th>Detectado</th><th>Tratar como</th><th>Exemplo</th></tr></thead><tbody>
+        ${cols.map(c => `<tr><td>${esc(c)}</td><td>${esc(tyLabel[det[c]] || 'texto')}</td><td><select data-act="type-ov" data-src="${esc(s)}" data-col="${esc(c)}" aria-label="Tipo de ${esc(c)}">${opt(TY, (ov[s] || {})[c] || '')}</select></td><td class="long" title="${esc(sample[c] || '')}">${esc(String(sample[c] || '').slice(0, 40))}</td></tr>`).join('')}
         </tbody></table></div>`;
     }).join('');
     return `<div class="ed" data-obj="tracker">
-      <div class="ed-head"><h2>File and columns</h2></div>
-      ${sec('Current file',
-        `<p>${d && d.meta ? `<b>${esc(d.meta.fileName)}</b>, uploaded ${esc(A.fmtDateTime(d.meta.uploadedAt))}, ${A.nInt(d.meta.rowCount)} rows.` : 'No file uploaded yet.'}</p>
-         <div class="addrow"><button class="btn primary" data-act="upload">Upload ${esc(t.name)} file</button>${d && d.hasPrev ? '<button class="btn ghost" data-act="restore">Restore previous upload</button>' : ''}</div>`)}
-      ${sec('Reading the file',
-        fld('Header row', inp('headerRow', t.headerRow, { t: 'number', type: 'num' }), t.id === 'ebs' ? 'EBs on HOLD always comes with rows 1 and 2 blank, so the header is on row 3.' : 'Rows above the header are skipped. If that row is empty, the app looks for the header on its own.') +
-        (srcs.length > 1 ? fld('Default sheet for new tables', sel('defaultSource', t.defaultSource, srcs.map(s => [s, s]))) : '') +
-        fld('Ignore sheets whose name starts with', `<input type="text" data-bind="ignoreSheets" data-type="list" data-rerender value="${esc((t.ignoreSheets || []).join('; '))}" placeholder="e.g. Fusion">`, 'These sheets are skipped on every upload. Separate several with ;'))}
-      ${sec('Known columns', srcTables, 'If a number column arrives as text (or the other way round), fix its type here. Applies to every table.')}
+      <div class="ed-head"><h2>Arquivo e colunas</h2></div>
+      ${sec('Arquivo atual',
+        `<p>${d && d.meta ? `<b>${esc(d.meta.fileName)}</b>, enviado em ${esc(A.fmtDateTime(d.meta.uploadedAt))}, ${A.nInt(d.meta.rowCount)} linhas.` : 'Nenhum arquivo enviado ainda.'}</p>
+         <div class="addrow"><button class="btn primary" data-act="upload">Enviar arquivo do ${esc(t.name)}</button>${d && d.hasPrev ? '<button class="btn ghost" data-act="restore">Restaurar envio anterior</button>' : ''}</div>`)}
+      ${sec('Leitura do arquivo',
+        fld('Linha do cabeçalho', inp('headerRow', t.headerRow, { t: 'number', type: 'num' }), t.id === 'ebs' ? 'O EBs on HOLD sempre vem com as linhas 1 e 2 em branco, por isso o cabeçalho fica na linha 3.' : 'As linhas acima do cabeçalho são ignoradas. Se a linha estiver vazia, o app procura o cabeçalho sozinho.') +
+        (srcs.length > 1 ? fld('Aba padrão para tabelas novas', sel('defaultSource', t.defaultSource, srcs.map(s => [s, s]))) : '') +
+        fld('Ignorar abas cujo nome começa com', `<input type="text" data-bind="ignoreSheets" data-type="list" data-rerender value="${esc((t.ignoreSheets || []).join('; '))}" placeholder="ex.: Fusion">`, 'Essas abas são descartadas em todo envio. Separe várias com ;'))}
+      ${sec('Colunas conhecidas', srcTables, 'Se uma coluna de números vier como texto (ou o contrário), corrija o tipo aqui. Vale para todas as tabelas.')}
     </div>`;
   }
 
   function edSettings(t) {
     return `<div class="ed">
-      <div class="ed-head"><h2>Settings</h2></div>
-      <div data-obj="tracker">${sec('This tracker',
-        fld('Name', inp('name', t.name, { nav: 1 })) + fld('Update day', sel('updateDay', t.updateDay === undefined ? '' : t.updateDay, [['', 'No reminder']].concat(A.DAYS.map((d, i) => [i, d])), { type: 'day' }), 'On this day, until the new file is uploaded, readers see a note that the update is not in yet.') + fld('Frequency label', inp('cadence', t.cadence, { nav: 1, ph: 'Every Monday' })) + fld('Subtitle', inp('blurb', t.blurb)))}</div>
-      <div data-obj="settings">${sec('Number and date format', fld('Format', sel('locale', S.cfg.settings.locale, [['en-US', 'US (1,234.56 and 12/08/2026)'], ['en-GB', 'UK (1,234.56 and 08/12/2026)'], ['pt-BR', 'Brazil (1.234,56 and 08/12/2026)']], { rr: 1 })))}</div>
-      ${sec('Settings backup',
-        `<p class="hint">Every table, filter and column of both trackers in a single text. The Apps Script already keeps the last 50 versions in the _history sheet; this is an extra copy.</p>
-         <div class="addrow"><button class="btn ghost" data-act="export-config">View settings</button><button class="btn ghost" data-act="import-config">Paste settings</button></div>`)}
-      ${sec('Session', `<div class="addrow"><button class="btn ghost" data-act="logout">${A.A.isLocal ? 'Go to Reader' : 'Leave Developer mode and forget the password here'}</button></div>`)}
+      <div class="ed-head"><h2>Ajustes</h2></div>
+      <div data-obj="tracker">${sec('Este tracker',
+        fld('Nome (em inglês, aparece para o leitor)', inp('name', t.name, { nav: 1 })) + fld('Dia de atualização', sel('updateDay', t.updateDay === undefined ? '' : t.updateDay, [['', 'Sem lembrete']].concat(['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].map((d, i) => [i, d])), { type: 'day' }), 'Nesse dia, até o arquivo novo ser enviado, os leitores veem um aviso de que a atualização ainda não entrou.') + fld('Texto da frequência (em inglês, aparece para o leitor)', inp('cadence', t.cadence, { nav: 1, ph: 'Every Monday' })) + fld('Subtítulo (em inglês, aparece para o leitor)', inp('blurb', t.blurb)))}</div>
+      <div data-obj="settings">${sec('Formato dos números e datas', fld('Padrão', sel('locale', S.cfg.settings.locale, [['pt-BR', 'Brasil (1.234,56 e 08/12/2026)'], ['en-US', 'EUA (1,234.56 e 12/08/2026)'], ['en-GB', 'Reino Unido (1,234.56 e 08/12/2026)']], { rr: 1 })))}</div>
+      ${sec('Cópia de segurança da configuração',
+        `<p class="hint">Todas as tabelas, filtros e colunas dos dois trackers num texto só. O Apps Script já guarda as últimas 50 versões na aba _history; isto é uma cópia extra.</p>
+         <div class="addrow"><button class="btn ghost" data-act="export-config">Ver configuração</button><button class="btn ghost" data-act="import-config">Colar configuração</button></div>`)}
+      ${sec('Sessão', `<div class="addrow"><button class="btn ghost" data-act="logout">${A.A.isLocal ? 'Ir para leitura' : 'Sair e esquecer a senha neste navegador'}</button></div>`)}
     </div>`;
   }
 
@@ -339,17 +339,17 @@
     const d = S.data[t.id];
     const filled = (f.bring || []).map(c => [c, d && d.notes && d.notes[A.suppKey(f, c)] ? Object.keys(d.notes[A.suppKey(f, c)]).length : 0]);
     return `<div class="ed" data-obj="supp">
-      <div class="ed-head"><h2>${esc(f.name || 'Supplementary file')}</h2><div class="ed-acts"><button class="btn ghost sm danger" data-act="del-supp">Delete</button></div></div>
-      ${sec('Upload', `<p class="hint">Works like an XLOOKUP into a file you upload every week. Only the values brought in are kept, linked to each row; the file itself is not stored. Upload the main ${esc(t.name)} file first.</p>
-        <div class="addrow"><button class="btn primary" data-act="supp" data-id="${esc(f.id)}">Upload ${esc(f.name)}</button></div>
-        ${filled.length ? `<p class="hint">${filled.map(([c, n]) => `${esc(c)}: ${A.nInt(n)} rows filled so far`).join('. ')}.</p>` : ''}`)}
-      ${sec('Definition',
-        fld('Name', inp('name', f.name, { nav: 1 })) +
-        fld('Match this tracker column', colSel('matchCol', f.matchCol, cols, { rr: 1 })) +
-        fld('…with this column of the file', fileCols.length ? sel('fileKey', f.fileKey, fileCols, { rr: 1 }) : inp('fileKey', f.fileKey, { ph: 'Reference' })) +
-        `<span class="fl">Columns to bring</span><div class="chips">${(f.bring || []).map((c, i) => `<span class="chip">${esc(c)}<button data-act="del" data-path="bring" data-i="${i}" aria-label="Remove">×</button></span>`).join('')}</div>` +
-        (fileCols.length ? `<div class="addrow"><select data-act="add-sel" data-path="bring" aria-label="Add column"><option value="">Add column…</option>${f.columns.filter(c => !(f.bring || []).includes(c)).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select></div>` : ''),
-        'Each column brought in can be added to tables as "' + ((f.bring || [])[0] || 'Column') + ' (' + f.name + ')".')}
+      <div class="ed-head"><h2>${esc(f.name || 'Arquivo de apoio')}</h2><div class="ed-acts"><button class="btn ghost sm danger" data-act="del-supp">Excluir</button></div></div>
+      ${sec('Envio', `<p class="hint">Funciona como um PROCX num arquivo que você envia toda semana. Só os valores trazidos ficam guardados, ligados a cada linha; o arquivo em si não é armazenado. Envie antes o arquivo principal do ${esc(t.name)}.</p>
+        <div class="addrow"><button class="btn primary" data-act="supp" data-id="${esc(f.id)}">Enviar ${esc(f.name)}</button></div>
+        ${filled.length ? `<p class="hint">${filled.map(([c, n]) => `${esc(c)}: ${A.nInt(n)} linhas preenchidas até agora`).join('. ')}.</p>` : ''}`)}
+      ${sec('Definição',
+        fld('Nome', inp('name', f.name, { nav: 1 })) +
+        fld('Cruzar esta coluna do tracker', colSel('matchCol', f.matchCol, cols, { rr: 1 })) +
+        fld('…com esta coluna do arquivo', fileCols.length ? sel('fileKey', f.fileKey, fileCols, { rr: 1 }) : inp('fileKey', f.fileKey, { ph: 'Reference' })) +
+        `<span class="fl">Colunas a trazer</span><div class="chips">${(f.bring || []).map((c, i) => `<span class="chip">${esc(c)}<button data-act="del" data-path="bring" data-i="${i}" aria-label="Remover">×</button></span>`).join('')}</div>` +
+        (fileCols.length ? `<div class="addrow"><select data-act="add-sel" data-path="bring" aria-label="Adicionar coluna"><option value="">Adicionar coluna…</option>${f.columns.filter(c => !(f.bring || []).includes(c)).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select></div>` : ''),
+        'Cada coluna trazida pode ser adicionada às tabelas como "' + ((f.bring || [])[0] || 'Coluna') + ' (' + f.name + ')".')}
     </div>`;
   }
 
@@ -363,14 +363,14 @@
     const dups = Object.keys(count).filter(k => count[k] > 1).length;
     return `<div class="ed list-ed">
       <div class="ed-head"><h2>${esc(L.name)}</h2></div>
-      ${sec('About this list', `<p class="hint">Shared by both trackers. Tables use it through a "Look up in a list" calculated column, matching on <b>${esc(L.key)}</b> (like XLOOKUP). Edits save on their own.</p>
-        <div class="addrow"><button class="btn primary" data-act="list-import">Import from Excel</button><button class="btn ghost" data-act="list-export">Download Excel</button><button class="btn ghost" data-act="list-add">Add row</button></div>`)}
+      ${sec('Sobre esta lista', `<p class="hint">Compartilhada pelos dois trackers. As tabelas usam a lista por uma coluna calculada do tipo "Buscar numa lista", cruzando pelo <b>${esc(L.key)}</b> (como o PROCX). As edições são salvas sozinhas.</p>
+        <div class="addrow"><button class="btn primary" data-act="list-import">Importar do Excel</button><button class="btn ghost" data-act="list-export">Baixar Excel</button><button class="btn ghost" data-act="list-add">Adicionar linha</button></div>`)}
       <section class="es">
-        <div class="crow"><input type="search" data-act="list-search" placeholder="Search ${A.nInt(L.rows.length)} rows" aria-label="Search the list"></div>
-        ${dups ? `<p class="hint warn-t">${A.nInt(dups)} ${esc(L.key)} value(s) appear more than once (marked). The first row wins.</p>` : ''}
+        <div class="crow"><input type="search" data-act="list-search" placeholder="Buscar em ${A.nInt(L.rows.length)} linhas" aria-label="Buscar na lista"></div>
+        ${dups ? `<p class="hint warn-t">${A.nInt(dups)} valor(es) de ${esc(L.key)} aparecem mais de uma vez (marcados). Vale a primeira linha.</p>` : ''}
         <div class="tbl-wrap list-wrap"><table class="grid mini list-tbl">
           <thead><tr>${L.columns.map(c => `<th>${esc(c)}</th>`).join('')}<th></th></tr></thead>
-          <tbody>${L.rows.map((r, i) => `<tr${count[E.normKey(r[ki])] > 1 ? ' class="dup"' : ''}>${L.columns.map((c, j) => `<td><input type="text" data-act="lcell" data-r="${i}" data-c="${j}" value="${esc(r[j] === null || r[j] === undefined ? '' : r[j])}" aria-label="${esc(c)}"></td>`).join('')}<td><button class="ic" data-act="ldel" data-r="${i}" aria-label="Delete row">×</button></td></tr>`).join('') || `<tr><td colspan="${L.columns.length + 1}" class="empty">The list is empty. Import the ${esc(L.name)} file or add rows.</td></tr>`}</tbody>
+          <tbody>${L.rows.map((r, i) => `<tr${count[E.normKey(r[ki])] > 1 ? ' class="dup"' : ''}>${L.columns.map((c, j) => `<td><input type="text" data-act="lcell" data-r="${i}" data-c="${j}" value="${esc(r[j] === null || r[j] === undefined ? '' : r[j])}" aria-label="${esc(c)}"></td>`).join('')}<td><button class="ic" data-act="ldel" data-r="${i}" aria-label="Excluir linha">×</button></td></tr>`).join('') || `<tr><td colspan="${L.columns.length + 1}" class="empty">A lista está vazia. Importe o arquivo ${esc(L.name)} ou adicione linhas.</td></tr>`}</tbody>
         </table></div>
       </section>
     </div>`;
@@ -392,27 +392,27 @@
   function listPreview(id) {
     const L = S.cfg.lists[id];
     const gaps = listGaps(id);
-    if (!gaps.length) return `<div class="pv-head"><h3>Missing from the list</h3></div><div class="state small"><p>Upload a tracker file to see which values are not in the ${esc(L.name)} list yet.</p></div>`;
-    return gaps.map(g => `<div class="pv-head"><h3>Not in the list: ${esc(g.t.name)}</h3><span>${A.nInt(g.items.length)} value(s) of ${esc(g.c.col)} without a match</span></div>
-      ${g.items.length ? `<div class="tbl-wrap"><table class="grid"><thead><tr><th>${esc(g.c.col)}</th><th>Name in the file</th><th></th></tr></thead><tbody>
-        ${g.items.slice(0, 300).map(x => `<tr><td>${esc(x.key)}</td><td>${esc(x.name || '')}</td><td class="num"><button class="btn ghost sm" data-act="list-add" data-key="${esc(x.key)}" data-name="${esc(x.name || '')}">Add to list</button></td></tr>`).join('')}
-      </tbody></table></div>` : `<div class="state small"><p>Every value is covered.</p></div>`}`).join('');
+    if (!gaps.length) return `<div class="pv-head"><h3>Faltando na lista</h3></div><div class="state small"><p>Envie o arquivo de um tracker para ver quais valores ainda não estão na lista ${esc(L.name)}.</p></div>`;
+    return gaps.map(g => `<div class="pv-head"><h3>Fora da lista: ${esc(g.t.name)}</h3><span>${A.nInt(g.items.length)} valor(es) de ${esc(g.c.col)} sem correspondência</span></div>
+      ${g.items.length ? `<div class="tbl-wrap"><table class="grid"><thead><tr><th>${esc(g.c.col)}</th><th>Nome no arquivo</th><th></th></tr></thead><tbody>
+        ${g.items.slice(0, 300).map(x => `<tr><td>${esc(x.key)}</td><td>${esc(x.name || '')}</td><td class="num"><button class="btn ghost sm" data-act="list-add" data-key="${esc(x.key)}" data-name="${esc(x.name || '')}">Adicionar à lista</button></td></tr>`).join('')}
+      </tbody></table></div>` : `<div class="state small"><p>Todos os valores estão na lista.</p></div>`}`).join('');
   }
 
   function listImport(id) {
     const L = S.cfg.lists[id];
-    A.modal(`<div class="m-head"><h2>Import ${esc(L.name)}</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
-      <p class="m-sub">Use a file with the columns ${L.columns.map(c => '<b>' + esc(c) + '</b>').join(', ')} in the first row.</p>
-      <label class="drop" id="drop"><input type="file" id="file-in" accept=".xlsx,.xls,.csv" hidden><strong>Drag the file here</strong><span>or click to choose it</span></label>
+    A.modal(`<div class="m-head"><h2>Importar ${esc(L.name)}</h2><button class="x" data-act="modal-close" aria-label="Fechar">×</button></div>
+      <p class="m-sub">Use um arquivo com as colunas ${L.columns.map(c => '<b>' + esc(c) + '</b>').join(', ')} na primeira linha.</p>
+      <label class="drop" id="drop"><input type="file" id="file-in" accept=".xlsx,.xls,.csv" hidden><strong>Arraste o arquivo aqui</strong><span>ou clique para escolher</span></label>
       <div id="up-res"></div>`, { wide: true });
     const inp = $('#file-in'), drop = $('#drop');
     const go = async file => {
       const box = $('#up-res');
       let sheets;
-      try { sheets = await A.parseWorkbook(file, { headerRow: 1, ignoreSheets: [] }); } catch (e) { box.innerHTML = `<p class="err">Could not read the file: ${esc(e.message)}</p>`; return; }
+      try { sheets = await A.parseWorkbook(file, { headerRow: 1, ignoreSheets: [] }); } catch (e) { box.innerHTML = `<p class="err">Não consegui ler o arquivo: ${esc(e.message)}</p>`; return; }
       const lc = x => String(x).trim().toLowerCase();
       const sh = sheets.find(x => x.columns.some(c => lc(c) === lc(L.key)));
-      if (!sh) { box.innerHTML = `<p class="err">No "${esc(L.key)}" column found.</p>`; return; }
+      if (!sh) { box.innerHTML = `<p class="err">Não encontrei a coluna "${esc(L.key)}".</p>`; return; }
       const map = L.columns.map(c => sh.columns.findIndex(x => lc(x) === lc(c)));
       const incoming = sh.rows.map(r => map.map(i => i < 0 ? '' : cleanCell(r[i]))).filter(r => r.some(Boolean));
       const ki = L.columns.indexOf(L.key);
@@ -420,18 +420,18 @@
       let added = 0, changed = 0;
       incoming.forEach(r => { const c = cur.get(E.normKey(r[ki])); if (!c) added++; else if (c.join('\u0001') !== r.join('\u0001')) changed++; });
       box.innerHTML = `<table class="grid up-tbl"><tbody>
-          <tr><td>Rows in the file</td><td class="num">${A.nInt(incoming.length)}</td></tr>
-          <tr><td>New ${esc(L.key)} values</td><td class="num">${A.nInt(added)}</td></tr>
-          <tr><td>Rows that change</td><td class="num">${A.nInt(changed)}</td></tr></tbody></table>
-        ${map.some(i => i < 0) ? `<p class="err">Missing columns: ${esc(L.columns.filter((c, j) => map[j] < 0).join(', '))}.</p>` : ''}
-        <p class="m-sub">Line breaks and extra spaces inside cells are cleaned up.</p>
-        <div class="m-actions"><button class="btn" data-act="modal-close">Cancel</button><button class="btn ghost" id="imp-replace">Replace the whole list</button><button class="btn primary" id="imp-merge">Add new and update existing</button></div>`;
+          <tr><td>Linhas no arquivo</td><td class="num">${A.nInt(incoming.length)}</td></tr>
+          <tr><td>Novos valores de ${esc(L.key)}</td><td class="num">${A.nInt(added)}</td></tr>
+          <tr><td>Linhas que mudam</td><td class="num">${A.nInt(changed)}</td></tr></tbody></table>
+        ${map.some(i => i < 0) ? `<p class="err">Colunas faltando: ${esc(L.columns.filter((c, j) => map[j] < 0).join(', '))}.</p>` : ''}
+        <p class="m-sub">Quebras de linha e espaços extras dentro das células são limpos.</p>
+        <div class="m-actions"><button class="btn" data-act="modal-close">Cancelar</button><button class="btn ghost" id="imp-replace">Substituir a lista inteira</button><button class="btn primary" id="imp-merge">Adicionar novos e atualizar existentes</button></div>`;
       const done = msg => { S.listV = (S.listV || 0) + 1; A.closeModal(); A.dirty(); A.render(); A.toast(msg); };
       $('#imp-merge').onclick = () => {
         incoming.forEach(r => { const k = E.normKey(r[ki]); const c = L.rows.find(x => E.normKey(x[ki]) === k); if (c) L.columns.forEach((_, j) => { if (r[j] !== '') c[j] = r[j]; }); else L.rows.push(r); });
-        done(`${L.name}: ${A.nInt(added)} added, ${A.nInt(changed)} updated.`);
+        done(`${L.name}: ${A.nInt(added)} adicionados, ${A.nInt(changed)} atualizados.`);
       };
-      $('#imp-replace').onclick = () => { L.rows = incoming; done(`${L.name} replaced with ${A.nInt(incoming.length)} rows.`); };
+      $('#imp-replace').onclick = () => { L.rows = incoming; done(`${L.name} substituída por ${A.nInt(incoming.length)} linhas.`); };
     };
     inp.onchange = () => inp.files[0] && go(inp.files[0]);
     ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
@@ -447,34 +447,34 @@
     if (S.edit.kind === 'access') render(A.T());
   }
   function edAccess() {
-    if (A.A.isLocal) return `<div class="ed"><div class="ed-head"><h2>People with access</h2></div>${sec('Local mode', '<p class="hint">Access control works once the Apps Script URL is set in js/config.js. In local mode everything stays in this browser.</p>')}</div>`;
-    if (!ACC) { loadAccess(); return `<div class="ed"><div class="ed-head"><h2>People with access</h2></div><div class="state small"><div class="spin"></div><p>Loading…</p></div></div>`; }
-    if (ACC.error) return `<div class="ed"><div class="ed-head"><h2>People with access</h2></div><p class="err">Could not load the list: ${esc(ACC.error)}</p><button class="btn ghost" data-act="acc-reload">Try again</button></div>`;
+    if (A.A.isLocal) return `<div class="ed"><div class="ed-head"><h2>Quem tem acesso</h2></div>${sec('Modo local', '<p class="hint">O controle de acesso funciona quando a URL do Apps Script está no js/config.js. No modo local, tudo fica só neste navegador.</p>')}</div>`;
+    if (!ACC) { loadAccess(); return `<div class="ed"><div class="ed-head"><h2>Quem tem acesso</h2></div><div class="state small"><div class="spin"></div><p>Carregando…</p></div></div>`; }
+    if (ACC.error) return `<div class="ed"><div class="ed-head"><h2>Quem tem acesso</h2></div><p class="err">Não consegui carregar a lista: ${esc(ACC.error)}</p><button class="btn ghost" data-act="acc-reload">Tentar de novo</button></div>`;
     const dom = (ACC.domains || []).map(d => '@' + d).join(' or ');
     return `<div class="ed">
-      <div class="ed-head"><h2>People with access</h2></div>
-      ${ACC.open ? `<div class="upd acc-open"><div class="upd-t"><strong>Anyone with an ${esc(dom)} e-mail can sign in right now</strong><span>Add people below, or put your e-mail in ADMIN_EMAILS in the Apps Script, to limit access to the list.</span></div></div>` : ''}
-      ${sec('Add a person', `<p class="hint">They sign in with this e-mail and a one-time code. Only ${esc(dom)} addresses can be added. Changes apply right away.</p>
-        <form class="crow" id="acc-form"><input type="email" id="acc-email" placeholder="name${ACC.domains && ACC.domains[0] ? '@' + esc(ACC.domains[0]) : ''}" aria-label="E-mail to add"><button class="btn primary"${accBusy ? ' disabled' : ''}>Add</button></form>`)}
-      ${sec('Can sign in', `
-        ${(ACC.admins || []).map(e => `<div class="acc-row"><span>${esc(e)}</span><span class="tag">Admin, set in the Apps Script</span></div>`).join('')}
-        ${(ACC.emails || []).map(e => `<div class="acc-row"><span>${esc(e)}</span><button class="btn ghost sm danger" data-act="acc-del" data-email="${esc(e)}"${accBusy ? ' disabled' : ''}>Remove access</button></div>`).join('') || '<p class="hint">Nobody added yet.</p>'}`,
-        'Removing someone blocks them immediately, even if they are signed in.')}
+      <div class="ed-head"><h2>Quem tem acesso</h2></div>
+      ${ACC.open ? `<div class="upd acc-open"><div class="upd-t"><strong>Neste momento, qualquer pessoa com e-mail ${esc(dom)} consegue entrar</strong><span>Adicione pessoas abaixo, ou coloque o seu e-mail em ADMIN_EMAILS no Apps Script, para limitar o acesso à lista.</span></div></div>` : ''}
+      ${sec('Adicionar pessoa', `<p class="hint">A pessoa entra com este e-mail e um código de uso único. Só endereços ${esc(dom)} podem ser adicionados. Vale na hora.</p>
+        <form class="crow" id="acc-form"><input type="email" id="acc-email" placeholder="name${ACC.domains && ACC.domains[0] ? '@' + esc(ACC.domains[0]) : ''}" aria-label="E-mail a adicionar"><button class="btn primary"${accBusy ? ' disabled' : ''}>Adicionar</button></form>`)}
+      ${sec('Podem entrar', `
+        ${(ACC.admins || []).map(e => `<div class="acc-row"><span>${esc(e)}</span><span class="tag">Admin, definido no Apps Script</span></div>`).join('')}
+        ${(ACC.emails || []).map(e => `<div class="acc-row"><span>${esc(e)}</span><button class="btn ghost sm danger" data-act="acc-del" data-email="${esc(e)}"${accBusy ? ' disabled' : ''}>Remover acesso</button></div>`).join('') || '<p class="hint">Ninguém adicionado ainda.</p>'}`,
+        'Quem é removido fica bloqueado na hora, mesmo se estiver logado.')}
     </div>`;
   }
   function accessPreview() {
     if (A.A.isLocal || !ACC || ACC.error) return '';
     const ss = (ACC.sessions || []).slice().sort((a, b) => a.email.localeCompare(b.email));
     const f = iso => new Date(iso).toLocaleDateString(A.locale(), { day: '2-digit', month: 'short', year: 'numeric' });
-    return `<div class="pv-head"><h3>Signed in now</h3><span>${A.nInt(ss.length)} active sign-in(s)</span></div>
-      ${ss.length ? `<div class="tbl-wrap"><table class="grid"><thead><tr><th>E-mail</th><th>Since</th><th>Until</th><th></th></tr></thead><tbody>
-        ${ss.map(x => `<tr><td>${esc(x.email)}</td><td>${esc(f(x.since))}</td><td>${esc(f(x.until))}</td><td class="num"><button class="btn ghost sm" data-act="acc-revoke" data-email="${esc(x.email)}">Sign out everywhere</button></td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="state small"><p>Nobody is signed in.</p></div>'}`;
+    return `<div class="pv-head"><h3>Logados agora</h3><span>${A.nInt(ss.length)} login(s) ativo(s)</span></div>
+      ${ss.length ? `<div class="tbl-wrap"><table class="grid"><thead><tr><th>E-mail</th><th>Desde</th><th>Até</th><th></th></tr></thead><tbody>
+        ${ss.map(x => `<tr><td>${esc(x.email)}</td><td>${esc(f(x.since))}</td><td>${esc(f(x.until))}</td><td class="num"><button class="btn ghost sm" data-act="acc-revoke" data-email="${esc(x.email)}">Desconectar de todos os lugares</button></td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="state small"><p>Ninguém logado.</p></div>'}`;
   }
   async function accSave(emails, msg) {
     accBusy = true; render(A.T());
     try { ACC = await A.A.saveAccess(emails); A.toast(msg); }
-    catch (e) { A.toast('Could not save: ' + e.message, true); }
+    catch (e) { A.toast('Não consegui salvar: ' + e.message, true); }
     accBusy = false; render(A.T());
   }
   document.addEventListener('submit', e => {
@@ -483,73 +483,73 @@
     const v = $('#acc-email').value.trim().toLowerCase();
     if (!v) return;
     const okDom = (ACC.domains || []).some(d => v.endsWith('@' + d.toLowerCase()));
-    if (!okDom) return A.toast('Only ' + (ACC.domains || []).map(d => '@' + d).join(' or ') + ' addresses can be added.', true);
-    if ((ACC.emails || []).includes(v) || (ACC.admins || []).map(x => x.toLowerCase()).includes(v)) return A.toast(v + ' already has access.');
+    if (!okDom) return A.toast('Só endereços ' + (ACC.domains || []).map(d => '@' + d).join(' ou ') + ' podem ser adicionados.', true);
+    if ((ACC.emails || []).includes(v) || (ACC.admins || []).map(x => x.toLowerCase()).includes(v)) return A.toast(v + ' já tem acesso.');
     const me = String(A.A.email || '').toLowerCase();
     const list = (ACC.emails || []).concat([v]);
     const isAdmin = (ACC.admins || []).map(x => x.toLowerCase()).includes(me);
     // ao criar a lista, inclui você mesmo, senão você perderia o acesso na hora
     if (me && !isAdmin && !list.includes(me)) list.unshift(me);
-    accSave(list, v + ' can now sign in.' + (list.length === 2 && list[0] === me && v !== me ? ' You were added too, so you keep your access.' : ''));
+    accSave(list, v + ' já pode entrar.' + (list.length === 2 && list[0] === me && v !== me ? ' Você também foi incluído, para não perder o acesso.' : ''));
   });
 
   // ================= navegação e prévia =================
   function nav(t) {
     const on = (k, id) => S.edit.kind === k && (!id || S.edit.id === id) ? ' on' : '';
     return `
-      <div class="nav-sec"><h3>Tables</h3>
+      <div class="nav-sec"><h3>Tabelas</h3>
         <ol class="nav-list">${t.views.map((v, i) => `<li class="${on('view', v.id)}">
-          <button class="nl" data-act="ed" data-kind="view" data-id="${esc(v.id)}"><span class="nl-t">${esc(v.name || 'Untitled')}</span><span class="nl-m">${v.type === 'pivot' ? 'Summary' : 'Row list'}${v.published ? '' : '<span class="tag">Draft</span>'}</span></button>
-          <span class="mvb"><button class="ic" data-act="mv-view" data-i="${i}" data-d="-1" aria-label="Move up">↑</button><button class="ic" data-act="mv-view" data-i="${i}" data-d="1" aria-label="Move down">↓</button></span></li>`).join('')}
-        </ol><button class="btn ghost sm" data-act="new-view">New table</button></div>
-      <div class="nav-sec"><h3>Data</h3>
-        <button class="nl${on('file')}" data-act="ed" data-kind="file"><span class="nl-t">File and columns</span></button>
+          <button class="nl" data-act="ed" data-kind="view" data-id="${esc(v.id)}"><span class="nl-t">${esc(v.name || 'Sem nome')}</span><span class="nl-m">${v.type === 'pivot' ? 'Resumo' : 'Lista'}${v.published ? '' : '<span class="tag">Rascunho</span>'}</span></button>
+          <span class="mvb"><button class="ic" data-act="mv-view" data-i="${i}" data-d="-1" aria-label="Subir">↑</button><button class="ic" data-act="mv-view" data-i="${i}" data-d="1" aria-label="Descer">↓</button></span></li>`).join('')}
+        </ol><button class="btn ghost sm" data-act="new-view">Nova tabela</button></div>
+      <div class="nav-sec"><h3>Dados</h3>
+        <button class="nl${on('file')}" data-act="ed" data-kind="file"><span class="nl-t">Arquivo e colunas</span></button>
       </div>
-      <div class="nav-sec"><h3>Calculated columns</h3>
-        ${t.calcColumns.map(c => `<button class="nl${on('calc', c.id)}" data-act="ed" data-kind="calc" data-id="${esc(c.id)}"><span class="nl-t">${esc(c.label || 'Untitled')}</span><span class="nl-m">${esc((CALC_TYPES.find(x => x[0] === c.type) || [])[1] || '')}</span></button>`).join('')}
-        <button class="btn ghost sm" data-act="new-calc">New calculated column</button></div>
-      <div class="nav-sec"><h3>Manual columns</h3>
-        ${t.manualColumns.map(m => `<button class="nl${on('manual', m.id)}" data-act="ed" data-kind="manual" data-id="${esc(m.id)}"><span class="nl-t">${esc(m.label || 'Untitled')}</span><span class="nl-m">key: ${esc(m.keyColumn || '?')}</span></button>`).join('')}
-        <button class="btn ghost sm" data-act="new-manual">New manual column</button></div>
-      <div class="nav-sec"><h3>Supplementary files</h3>
-        ${(t.suppFiles || []).map(f => `<button class="nl${on('supp', f.id)}" data-act="ed" data-kind="supp" data-id="${esc(f.id)}"><span class="nl-t">${esc(f.name || 'Untitled')}</span><span class="nl-m">brings ${esc((f.bring || []).join(', ') || '?')}</span></button>`).join('')}
-        <button class="btn ghost sm" data-act="new-supp">New supplementary file</button></div>
-      <div class="nav-sec"><h3>Lookup lists</h3>
-        ${Object.keys(S.cfg.lists || {}).map(id => { const L = S.cfg.lists[id]; return `<button class="nl${on('list', id)}" data-act="ed" data-kind="list" data-id="${esc(id)}"><span class="nl-t">${esc(L.name || id)}</span><span class="nl-m">${A.nInt((L.rows || []).length)} rows, shared by both trackers</span></button>`; }).join('')}
+      <div class="nav-sec"><h3>Colunas calculadas</h3>
+        ${t.calcColumns.map(c => `<button class="nl${on('calc', c.id)}" data-act="ed" data-kind="calc" data-id="${esc(c.id)}"><span class="nl-t">${esc(c.label || 'Sem nome')}</span><span class="nl-m">${esc((CALC_TYPES.find(x => x[0] === c.type) || [])[1] || '')}</span></button>`).join('')}
+        <button class="btn ghost sm" data-act="new-calc">Nova coluna calculada</button></div>
+      <div class="nav-sec"><h3>Colunas manuais</h3>
+        ${t.manualColumns.map(m => `<button class="nl${on('manual', m.id)}" data-act="ed" data-kind="manual" data-id="${esc(m.id)}"><span class="nl-t">${esc(m.label || 'Sem nome')}</span><span class="nl-m">chave: ${esc(m.keyColumn || '?')}</span></button>`).join('')}
+        <button class="btn ghost sm" data-act="new-manual">Nova coluna manual</button></div>
+      <div class="nav-sec"><h3>Arquivos de apoio</h3>
+        ${(t.suppFiles || []).map(f => `<button class="nl${on('supp', f.id)}" data-act="ed" data-kind="supp" data-id="${esc(f.id)}"><span class="nl-t">${esc(f.name || 'Sem nome')}</span><span class="nl-m">traz ${esc((f.bring || []).join(', ') || '?')}</span></button>`).join('')}
+        <button class="btn ghost sm" data-act="new-supp">Novo arquivo de apoio</button></div>
+      <div class="nav-sec"><h3>Listas de consulta</h3>
+        ${Object.keys(S.cfg.lists || {}).map(id => { const L = S.cfg.lists[id]; return `<button class="nl${on('list', id)}" data-act="ed" data-kind="list" data-id="${esc(id)}"><span class="nl-t">${esc(L.name || id)}</span><span class="nl-m">${A.nInt((L.rows || []).length)} linhas, usada nos dois trackers</span></button>`; }).join('')}
       </div>
-      <div class="nav-sec"><h3>Access</h3>
-        <button class="nl${on('access')}" data-act="ed" data-kind="access"><span class="nl-t">People with access</span><span class="nl-m">who can sign in and see the data</span></button></div>
-      <div class="nav-sec"><button class="nl${on('settings')}" data-act="ed" data-kind="settings"><span class="nl-t">Settings and backup</span></button></div>`;
+      <div class="nav-sec"><h3>Acesso</h3>
+        <button class="nl${on('access')}" data-act="ed" data-kind="access"><span class="nl-t">Quem tem acesso</span><span class="nl-m">quem pode entrar e ver os dados</span></button></div>
+      <div class="nav-sec"><button class="nl${on('settings')}" data-act="ed" data-kind="settings"><span class="nl-t">Ajustes e cópia de segurança</span></button></div>`;
   }
 
   function rawPreview(t, source, focus) {
     const rows = A.rowsOf(t, source);
-    if (!rows.length) return `<div class="state small"><p>No data for this sheet yet. Upload a file to see a preview.</p></div>`;
+    if (!rows.length) return `<div class="state small"><p>Sem dados desta aba ainda. Envie um arquivo para ver a prévia.</p></div>`;
     let cols = A.columnsOf(t, source);
     if (focus) { const f = cols.find(c => c.key === focus); if (f) cols = [f].concat(cols.filter(c => c !== f)); }
     cols = cols.slice(0, 14);
     return `<div class="tbl-wrap"><table class="grid">
       <thead><tr>${cols.map(c => `<th class="${c.type === 'number' ? 'num' : ''}${c.key === focus ? ' focus' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead>
       <tbody>${rows.slice(0, 60).map(r => `<tr>${cols.map(c => `<td class="${c.type === 'number' ? 'num' : ''}${c.key === focus ? ' focus' : ''}${typeof r[c.key] === 'number' && r[c.key] < 0 ? ' neg' : ''}">${esc(A.fv(r[c.key], 'auto', c.type))}</td>`).join('')}</tr>`).join('')}</tbody>
-    </table></div><div class="more"><span>First 60 of ${A.nInt(rows.length)} rows, up to 14 columns</span></div>`;
+    </table></div><div class="more"><span>Primeiras 60 de ${A.nInt(rows.length)} linhas, até 14 colunas</span></div>`;
   }
 
   function previewHtml(t) {
     const k = S.edit.kind;
     if (k === 'list') return listPreview(S.edit.id);
     if (k === 'access') return accessPreview();
-    if (k === 'supp') { const f = objFor('supp', t); return f ? `<div class="pv-head"><h3>Data with the values brought in</h3><span>${esc(f.source)}</span></div>${rawPreview(t, f.source, A.suppKey(f, (f.bring || [])[0] || ''))}` : ''; }
+    if (k === 'supp') { const f = objFor('supp', t); return f ? `<div class="pv-head"><h3>Dados com os valores trazidos</h3><span>${esc(f.source)}</span></div>${rawPreview(t, f.source, A.suppKey(f, (f.bring || [])[0] || ''))}` : ''; }
     if (k === 'view') {
       const v = curView(t);
       if (!v) return '';
       const d = S.data[t.id];
-      const note = !d ? 'Loading data…' : !(d.sources || []).length ? 'No data yet: the table stays empty until the first upload.' : v.published ? 'This is how readers see this table.' : 'Draft: readers cannot see this table yet.';
-      return `<div class="pv-head"><h3>Preview</h3><span>${esc(note)}</span></div>${A.viewShell(t, v, true)}`;
+      const note = !d ? 'Carregando dados…' : !(d.sources || []).length ? 'Sem dados ainda: a tabela aparece vazia até o primeiro envio.' : v.published ? 'É assim que o leitor vê esta tabela.' : 'Rascunho: os leitores ainda não veem esta tabela.';
+      return `<div class="pv-head"><h3>Prévia</h3><span>${esc(note)}</span></div>${A.viewShell(t, v, true)}`;
     }
-    if (k === 'calc') { const c = objFor('calc', t); return c ? `<div class="pv-head"><h3>Data with the calculated column</h3><span>${esc(c.source)}</span></div>${rawPreview(t, c.source, 'c:' + c.id)}` : ''; }
-    if (k === 'manual') { const m = objFor('manual', t); return m ? `<div class="pv-head"><h3>Data</h3><span>${esc(m.source)}</span></div>${rawPreview(t, m.source, 'm:' + m.id)}` : ''; }
+    if (k === 'calc') { const c = objFor('calc', t); return c ? `<div class="pv-head"><h3>Dados com a coluna calculada</h3><span>${esc(c.source)}</span></div>${rawPreview(t, c.source, 'c:' + c.id)}` : ''; }
+    if (k === 'manual') { const m = objFor('manual', t); return m ? `<div class="pv-head"><h3>Dados</h3><span>${esc(m.source)}</span></div>${rawPreview(t, m.source, 'm:' + m.id)}` : ''; }
     const s = t.defaultSource || A.sourcesOf(t)[0];
-    return `<div class="pv-head"><h3>Raw data</h3><span>${esc(s || '')}</span></div>${s ? rawPreview(t, s) : ''}`;
+    return `<div class="pv-head"><h3>Dados brutos</h3><span>${esc(s || '')}</span></div>${s ? rawPreview(t, s) : ''}`;
   }
 
   function render(t) {
@@ -627,7 +627,7 @@
     if (!isInput && el.hasAttribute('data-rerender')) rerenderEditor(t);
     if (el.hasAttribute('data-nav')) {
       rerenderNav(t);
-      const h2 = $('#dev-ed .ed-head h2'); if (h2 && (el.dataset.bind === 'name' || el.dataset.bind === 'label')) h2.textContent = el.value || 'Untitled';
+      const h2 = $('#dev-ed .ed-head h2'); if (h2 && (el.dataset.bind === 'name' || el.dataset.bind === 'label')) h2.textContent = el.value || 'Sem nome';
     }
     refreshPreview(t);
     A.dirty();
@@ -670,7 +670,7 @@
       const arr = [...set];
       setPath(obj, el.dataset.path, arr);
       const det = el.closest('details');
-      det.querySelector('summary').textContent = arr.length ? `${arr.length} selected: ${arr.slice(0, 3).map(x => x || E.EMPTY_LABEL).join(', ')}${arr.length > 3 ? '…' : ''}` : 'Choose values';
+      det.querySelector('summary').textContent = arr.length ? `${arr.length} escolhido(s): ${arr.slice(0, 3).map(x => x || E.EMPTY_LABEL).join(', ')}${arr.length > 3 ? '…' : ''}` : 'Escolher valores';
       const txt = det.nextElementSibling; if (txt) txt.value = arr.join('; ');
       refreshPreview(t); A.dirty();
     } else if (el.dataset.act === 'type-ov') {
@@ -695,12 +695,12 @@
       }
       case 'dup-view': {
         const v = curView(t), c = JSON.parse(JSON.stringify(v));
-        c.id = A.uid(); c.name = v.name + ' (copy)'; c.published = false;
+        c.id = A.uid(); c.name = v.name + ' (cópia)'; c.published = false;
         t.views.splice(t.views.indexOf(v) + 1, 0, c); S.edit.id = c.id; render(t); A.dirty(); break;
       }
       case 'del-view': {
         const v = curView(t);
-        if (!(await A.confirmDlg('Delete the table "' + v.name + '"?', 'Delete table', true))) return;
+        if (!(await A.confirmDlg('Excluir a tabela "' + v.name + '"?', 'Excluir tabela', true))) return;
         t.views.splice(t.views.indexOf(v), 1); S.edit.id = null; render(t); A.dirty(); break;
       }
       case 'mv-view': {
@@ -723,59 +723,59 @@
       }
       case 'new-calc': {
         const src = t.defaultSource || A.sourcesOf(t)[0];
-        const c = { id: A.uid(), label: 'New column', source: src, type: 'days', col: '', ref: 'upload' };
+        const c = { id: A.uid(), label: 'Nova coluna', source: src, type: 'days', col: '', ref: 'upload' };
         t.calcColumns.push(c); S.edit = { kind: 'calc', id: c.id }; render(t); A.dirty(); break;
       }
       case 'del-calc': {
         const c = objFor('calc', t);
-        if (!(await A.confirmDlg('Delete the calculated column "' + c.label + '"? Tables that use it will lose this column.', 'Delete column', true))) return;
+        if (!(await A.confirmDlg('Excluir a coluna calculada "' + c.label + '"? Tabelas que a usam vão perder essa coluna.', 'Excluir coluna', true))) return;
         t.calcColumns.splice(t.calcColumns.indexOf(c), 1); S.edit = { kind: 'file', id: null }; render(t); A.dirty(); break;
       }
       case 'new-manual': {
         const src = t.defaultSource || A.sourcesOf(t)[0];
         const cols = A.columnsOf(t, src).filter(c => c.kind === 'raw');
         const key = (cols.find(c => /reference|number|id$/i.test(c.key)) || cols[0] || {}).key || '';
-        const m = { id: A.uid(), label: 'New column', source: src, keyColumn: key, type: 'text', options: '' };
+        const m = { id: A.uid(), label: 'Nova coluna', source: src, keyColumn: key, type: 'text', options: '' };
         t.manualColumns.push(m); S.edit = { kind: 'manual', id: m.id }; render(t); A.dirty(); break;
       }
       case 'del-manual': {
         const m = objFor('manual', t);
-        if (!(await A.confirmDlg('Delete the manual column "' + m.label + '"? What was already typed stays in the _notes sheet.', 'Delete column', true))) return;
+        if (!(await A.confirmDlg('Excluir a coluna manual "' + m.label + '"? O que já foi digitado fica guardado na aba _notas.', 'Excluir coluna', true))) return;
         t.manualColumns.splice(t.manualColumns.indexOf(m), 1); S.edit = { kind: 'file', id: null }; render(t); A.dirty(); break;
       }
       case 'export-config': {
-        A.modal(`<div class="m-head"><h2>Current settings</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
-          <p class="m-sub">Copy this text and keep it somewhere safe.</p>
+        A.modal(`<div class="m-head"><h2>Configuração atual</h2><button class="x" data-act="modal-close" aria-label="Fechar">×</button></div>
+          <p class="m-sub">Copie e guarde este texto num lugar seguro.</p>
           <textarea class="code" id="cfg-out" readonly rows="16">${esc(JSON.stringify(S.cfg, null, 2))}</textarea>
-          <div class="m-actions"><button class="btn primary" data-act="copy-cfg">Copy</button></div>`, { wide: true });
+          <div class="m-actions"><button class="btn primary" data-act="copy-cfg">Copiar</button></div>`, { wide: true });
         break;
       }
       case 'copy-cfg': {
         const ta = $('#cfg-out');
-        try { await navigator.clipboard.writeText(ta.value); A.toast('Settings copied.'); }
-        catch (e) { ta.select(); A.toast('Text selected; press Ctrl+C to copy.'); }
+        try { await navigator.clipboard.writeText(ta.value); A.toast('Configuração copiada.'); }
+        catch (e) { ta.select(); A.toast('Selecionei o texto; use Ctrl+C para copiar.'); }
         break;
       }
       case 'import-config': {
-        A.modal(`<div class="m-head"><h2>Paste settings</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
-          <p class="m-sub">This replaces every table and column of both trackers. Uploaded data does not change.</p>
-          <textarea class="code" id="cfg-in" rows="14" placeholder="Paste the text copied from View settings"></textarea>
+        A.modal(`<div class="m-head"><h2>Colar configuração</h2><button class="x" data-act="modal-close" aria-label="Fechar">×</button></div>
+          <p class="m-sub">Isto substitui todas as tabelas e colunas dos dois trackers. Os dados enviados não mudam.</p>
+          <textarea class="code" id="cfg-in" rows="14" placeholder="Cole aqui o texto copiado em Ver configuração"></textarea>
           <p class="err" id="cfg-err" hidden></p>
-          <div class="m-actions"><button class="btn" data-act="modal-close">Cancel</button><button class="btn danger" data-act="apply-cfg">Replace settings</button></div>`, { wide: true });
+          <div class="m-actions"><button class="btn" data-act="modal-close">Cancelar</button><button class="btn danger" data-act="apply-cfg">Substituir configuração</button></div>`, { wide: true });
         break;
       }
       case 'apply-cfg': {
         try {
           const c = JSON.parse($('#cfg-in').value);
-          if (!c || !Array.isArray(c.trackers) || !c.trackers.length) throw new Error('the text has no list of trackers.');
+          if (!c || !Array.isArray(c.trackers) || !c.trackers.length) throw new Error('O texto não tem a lista de trackers.');
           S.cfg = c; A.S.cfg = c;
           window.App.S.cfg = c;
           // normaliza usando a mesma rotina da carga
           c.trackers.forEach(tr => { tr.views = tr.views || []; tr.calcColumns = tr.calcColumns || []; tr.manualColumns = tr.manualColumns || []; tr.schema = tr.schema || {}; tr.typeOverrides = tr.typeOverrides || {}; tr.views.forEach(v => A.normView(v, tr)); });
-          c.settings = c.settings || { locale: 'en-US' };
+          c.settings = c.settings || { locale: 'pt-BR' };
           S.edit = { kind: 'view', id: null };
-          A.closeModal(); A.dirty({ now: true }); A.render(); A.toast('Settings replaced.');
-        } catch (e) { const er = $('#cfg-err'); er.hidden = false; er.textContent = 'Invalid text: ' + e.message; }
+          A.closeModal(); A.dirty({ now: true }); A.render(); A.toast('Configuração substituída.');
+        } catch (e) { const er = $('#cfg-err'); er.hidden = false; er.textContent = 'Texto inválido: ' + e.message; }
         break;
       }
       case 'list-add': {
@@ -796,20 +796,20 @@
       case 'list-import': listImport(S.edit.id); break;
       case 'list-export': {
         const L = S.cfg.lists[S.edit.id];
-        if (!window.XLSX) return A.toast('The Excel library did not load.', true);
+        if (!window.XLSX) return A.toast('A biblioteca do Excel não carregou.', true);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([L.columns].concat(L.rows)), 'List');
-        try { XLSX.writeFile(wb, L.name + '.xlsx'); } catch (e) { A.toast('The browser blocked the download.', true); }
+        try { XLSX.writeFile(wb, L.name + '.xlsx'); } catch (e) { A.toast('O navegador bloqueou o download.', true); }
         break;
       }
       case 'new-supp': {
         const src = t.defaultSource || A.sourcesOf(t)[0];
-        const f = { id: A.uid(), name: 'New file', source: src, matchCol: '', fileKey: '', bring: [], columns: [] };
+        const f = { id: A.uid(), name: 'Novo arquivo', source: src, matchCol: '', fileKey: '', bring: [], columns: [] };
         t.suppFiles.push(f); S.edit = { kind: 'supp', id: f.id }; render(t); A.dirty(); break;
       }
       case 'del-supp': {
         const f = objFor('supp', t);
-        if (!(await A.confirmDlg('Delete the supplementary file "' + f.name + '"? Values already brought in stay in the _notes sheet.', 'Delete', true))) return;
+        if (!(await A.confirmDlg('Excluir o arquivo de apoio "' + f.name + '"? Os valores já trazidos ficam guardados na aba _notes.', 'Excluir', true))) return;
         t.suppFiles.splice(t.suppFiles.indexOf(f), 1); S.edit = { kind: 'file', id: null }; render(t); A.dirty(); break;
       }
       case 'acc-reload': ACC = null; render(t); break;
@@ -817,11 +817,11 @@
         const em = el.dataset.email;
         const me = String(A.A.email || '').toLowerCase();
         const selfLock = em === me && !(ACC.admins || []).map(x => x.toLowerCase()).includes(me);
-        if (!(await A.confirmDlg(selfLock ? 'This is your own e-mail. Removing it signs you out and you lose access until an admin adds you back. Continue?' : 'Remove access for ' + em + '? They are signed out right away.', 'Remove access', true))) return;
-        accSave((ACC.emails || []).filter(x => x !== em), em + ' no longer has access.'); break;
+        if (!(await A.confirmDlg(selfLock ? 'Este é o seu próprio e-mail. Ao remover, você é desconectado e perde o acesso até um admin te adicionar de novo. Continuar?' : 'Remover o acesso de ' + em + '? A pessoa é desconectada na hora.', 'Remover acesso', true))) return;
+        accSave((ACC.emails || []).filter(x => x !== em), em + ' não tem mais acesso.'); break;
       }
       case 'acc-revoke': {
-        try { ACC = await A.A.revokeEmail(el.dataset.email); A.toast(el.dataset.email + ' was signed out everywhere.'); } catch (e) { A.toast(e.message, true); }
+        try { ACC = await A.A.revokeEmail(el.dataset.email); A.toast(el.dataset.email + ' foi desconectado de todos os lugares.'); } catch (e) { A.toast(e.message, true); }
         render(t); break;
       }
       case 'logout':

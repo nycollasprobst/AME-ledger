@@ -161,7 +161,49 @@
     return rows;
   }
 
-  function viewRows(t, v, viewer) {
+  // ---------- filtros por coluna (como no Excel) ----------
+  S.ui.hf = {}; S.ui.psort = {};
+  const hfOf = v => S.ui.hf[v.id] || {};
+  const hfCount = v => Object.keys(hfOf(v)).length;
+  const blankKey = x => (E.isBlank(x) ? '' : String(x).trim());
+  function numTest(val, f) {
+    const blank = val === null || val === undefined || val === '' || (typeof val === 'number' && isNaN(val));
+    const n = blank ? null : E.toNumber(val), a = E.toNumber(f.v);
+    switch (f.op) {
+      case 'nonblank': return !blank;
+      case 'blank': return blank;
+      case 'gt': return !blank && a !== null && n > a;
+      case 'lt': return !blank && a !== null && n < a;
+      case 'gte': return !blank && a !== null && n >= a;
+      case 'lte': return !blank && a !== null && n <= a;
+      case 'eq': return !blank && a !== null && n === a;
+    }
+    return true;
+  }
+  function rowHf(rows, v, except) {
+    const hf = hfOf(v);
+    for (const k in hf) {
+      if (k === except || k.startsWith('v:')) continue;
+      const f = hf[k];
+      if (f.type === 'in') { const set = new Set(f.vals); rows = rows.filter(r => set.has(blankKey(r[k]))); }
+      else rows = rows.filter(r => numTest(r[k], f));
+    }
+    return rows;
+  }
+  function hfBtn(v, key, label) {
+    const on = !!hfOf(v)[key] || (S.ui.psort[v.id] && S.ui.psort[v.id].key === key) || (v.type === 'list' && S.ui.sort[v.id] && S.ui.sort[v.id].col === key);
+    return `<button class="hf-btn${hfOf(v)[key] ? ' on' : ''}" data-act="hf" data-key="${esc(key)}" aria-label="Filter ${esc(label)}" title="Filter and sort"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 2h10L7.2 6.6V10L4.8 11V6.6z"/></svg></button>`;
+  }
+  /** Cabeçalho de coluna com o botão de filtro. */
+  function hth(v, key, label, cls, extra) {
+    return `<th${cls ? ` class="${cls}"` : ''}${extra || ''}><div class="th-in"><span>${esc(label)}</span>${hfBtn(v, key, label)}</div></th>`;
+  }
+  function hfNote(v) {
+    const n = hfCount(v);
+    return n ? `<span class="hf-note">Filtered by ${n} column${n > 1 ? 's' : ''}. <button class="link" data-act="hf-clear-all">Clear filters</button></span>` : '';
+  }
+
+  function viewRows(t, v, viewer, except) {
     const meta = metaMap(t, v.source);
     const typeOf = k => (meta.get(k) || {}).type || 'text';
     const ref = refDate(S.data[t.id]);
@@ -174,6 +216,7 @@
         const cols = v.type === 'list' ? v.columns.map(c => c.col) : (v.pivot.rows || []).concat(v.pivot.detail || [], (v.pivot.attrs || []).map(a => a.col));
         rows = rows.filter(r => cols.some(c => { const x = r[c]; return x !== null && x !== undefined && String(x).toLowerCase().includes(q); }));
       }
+      rows = rowHf(rows, v, except);
     }
     return { rows, typeOf, meta, ref };
   }
@@ -243,7 +286,7 @@
   }
   function confirmDlg(text, ok, danger) {
     return new Promise(res => {
-      modal(`<h2>${esc(text)}</h2><div class="m-actions"><button class="btn" data-act="modal-close">Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" id="cfm-ok" autofocus>${esc(ok)}</button></div>`);
+      modal(`<h2>${esc(text)}</h2><div class="m-actions"><button class="btn" data-act="modal-close">Cancelar</button><button class="btn ${danger ? 'danger' : 'primary'}" id="cfm-ok" autofocus>${esc(ok)}</button></div>`);
       $('#cfm-ok').onclick = () => { closeModal(); res(true); };
       const root = $('#modal-root');
       const obs = new MutationObserver(() => { if (root.hidden) { obs.disconnect(); res(false); } });
@@ -471,7 +514,25 @@
           <strong>${isToday ? `Today's update is not in yet` : `The update due ${esc(fmtD(due))} is not in yet`}</strong>
           <span>${esc(t.name)} is updated every ${esc(DAYS[Number(t.updateDay)])}. The figures below are from the file uploaded ${esc(fmtD(up))}.</span>
         </div>
-        ${isDev() ? `<button class="btn primary sm" data-act="upload">Upload ${esc(t.name)} file</button>` : ''}
+        ${isDev() ? `<button class="btn primary sm" data-act="upload">Enviar arquivo do ${esc(t.name)}</button>` : ''}
+      </div>`;
+  }
+
+  /** Aviso no modo Developer quando uma lista usada nas buscas (ex.: Account owner) está vazia. */
+  function listNotice(t) {
+    if (!isDev()) return '';
+    const ids = [...new Set((t.calcColumns || []).filter(c => c.type === 'lookup' && c.list).map(c => c.list))];
+    const empty = ids.filter(id => S.cfg.lists && S.cfg.lists[id] && !(S.cfg.lists[id].rows || []).length);
+    if (!empty.length) return '';
+    const L = S.cfg.lists[empty[0]];
+    return `
+      <div class="upd" role="status">
+        <span class="upd-ic" aria-hidden="true"></span>
+        <div class="upd-t">
+          <strong>A lista ${esc(L.name)} está vazia</strong>
+          <span>As colunas que buscam nela (por exemplo, o dono de cada conta pelo ${esc(L.key)}) ficam em branco até você importar o arquivo. Isso é feito uma vez só; depois a lista fica salva.</span>
+        </div>
+        <button class="btn primary sm" data-act="ed" data-kind="list" data-id="${esc(empty[0])}">Importar ${esc(L.name)}</button>
       </div>`;
   }
 
@@ -490,10 +551,11 @@
         </div>
         <div class="t-meta">
           <p>${meta}</p>
-          ${isDev() ? `<button class="btn primary" data-act="upload">Upload ${esc(t.name)} file</button>` + (t.suppFiles || []).map(f => `<button class="btn ghost" data-act="supp" data-id="${esc(f.id)}">Upload ${esc(f.name)}</button>`).join('') : ''}
+          ${isDev() ? `<button class="btn primary" data-act="upload">Enviar arquivo do ${esc(t.name)}</button>` + (t.suppFiles || []).map(f => `<button class="btn ghost" data-act="supp" data-id="${esc(f.id)}">Enviar ${esc(f.name)}</button>`).join('') : ''}
         </div>
       </section>
-      ${updateBanner(t)}`;
+      ${updateBanner(t)}
+      ${listNotice(t)}`;
   }
 
   function renderViewer(t) {
@@ -669,11 +731,11 @@
     let foot = '';
     if (anyTotal) { const tds = totals(rows); if (!cols[0].total) tds[0] = '<td class="t-l">Total</td>'; foot = `<tfoot><tr>${tds.join('')}</tr></tfoot>`; }
     const more = rows.length > shown && !(v.groupBy && Object.keys(S.ui.collapsed).some(k => k.startsWith(v.id + '|')))
-      ? `<div class="more"><span>Showing ${nInt(shown)} of ${nInt(rows.length)} rows</span><button class="btn ghost sm" data-act="more">Show 500 more</button></div>`
-      : `<div class="more"><span>${nInt(rows.length)} rows</span></div>`;
+      ? `<div class="more"><span>Showing ${nInt(shown)} of ${nInt(rows.length)} rows ${hfNote(v)}</span><button class="btn ghost sm" data-act="more">Show 500 more</button></div>`
+      : `<div class="more"><span>${nInt(rows.length)} rows ${hfNote(v)}</span></div>`;
     return `
       <div class="tbl-wrap"><table class="grid">
-        <thead><tr>${cols.map(c => `<th class="${isNum(typeOf(c.col), fmtOf(c)) ? 'num' : ''}"><button data-act="sort" data-col="${esc(c.col)}">${esc(c.label || labelOf(meta, c.col))}${sortMark(c)}</button></th>`).join('')}</tr></thead>
+        <thead><tr>${cols.map(c => { const lb = c.label || labelOf(meta, c.col); return `<th class="${isNum(typeOf(c.col), fmtOf(c)) ? 'num' : ''}"><div class="th-in"><button data-act="sort" data-col="${esc(c.col)}">${esc(lb)}${sortMark(c)}</button>${hfBtn(v, c.col, lb)}</div></th>`; }).join('')}</tr></thead>
         <tbody>${body || `<tr><td colspan="${cols.length}" class="empty">No rows match the filters.</td></tr>`}</tbody>
         ${foot}
       </table></div>${more}`;
@@ -690,6 +752,28 @@
     const p = v.pivot;
     const res = E.pivot(rows, p, { order: orderHints(t, v.source), type: typeOf });
     const ms = res.measures;
+    // filtros e ordenação escolhidos pelo leitor no cabeçalho
+    const hf = hfOf(v), gkeys = Object.keys(hf).filter(k => k.startsWith('v:')), ps = S.ui.psort[v.id];
+    const nodeVal = (n, key) => {
+      if (key.startsWith('v:')) { const [ck, mi] = key.slice(2).split('|'); const m = ms[+mi]; if (!m) return null; return !n.cells['#|' + ck] && m.agg !== 'count' ? null : n.cells[mi + '|' + ck]; }
+      const di = res.dims.indexOf(key);
+      if (di >= 0) return n.vals ? n.vals[di] : (di === 0 ? n.label : null);
+      return attrVal(n.rows, key);
+    };
+    if (gkeys.length || ps) {
+      let nodes = res.tree.filter(n => !(gkeys.length && n.other));
+      if (gkeys.length) nodes = nodes.filter(n => n.other || gkeys.every(k => numTest(nodeVal(n, k), hf[k])));
+      if (ps) {
+        const ty = ps.key.startsWith('v:') ? 'number' : typeOf(ps.key);
+        nodes = nodes.slice().sort((a, b) => { if (a.other) return 1; if (b.other) return -1; const c = E.cmp(nodeVal(a, ps.key), nodeVal(b, ps.key), ty); return ps.dir === 'desc' ? -c : c; });
+      }
+      res.tree = nodes;
+      if (gkeys.length) {
+        const rs = [].concat(...nodes.map(n => n.rows));
+        res.total = E.pivot(rs, Object.assign({}, p, { topN: 0 }), { order: orderHints(t, v.source), type: typeOf }).total;
+        res.count = rs.length; res.cut = true;
+      }
+    }
     const labels = p.labels || {};
     const L = col => labels[col] || labelOf(meta, col);
     const flat = p.layout === 'flat';
@@ -768,15 +852,16 @@
     let valHead1, valHead2 = '';
     if (two) {
       valHead1 = colKeys.map(ck => `<th colspan="${ms.length}" class="num grp-h${ck === '*' ? ' tot' : ''}">${esc(sp.valHead(ck))}</th>`).join('');
-      valHead2 = `<tr>${colKeys.map(ck => ms.map(m => `<th class="num${ck === '*' ? ' tot' : ''}">${esc(sp.mLabel(m))}</th>`).join('')).join('')}</tr>`;
+      valHead2 = `<tr>${colKeys.map(ck => ms.map((m, mi) => hth(v, 'v:' + ck + '|' + mi, sp.mLabel(m), 'num' + (ck === '*' ? ' tot' : ''))).join('')).join('')}</tr>`;
     } else if (res.colDim) {
-      valHead1 = colKeys.map(ck => `<th class="num${ck === '*' ? ' tot' : ''}">${esc(sp.valHead(ck))}</th>`).join('');
+      valHead1 = colKeys.map(ck => hth(v, 'v:' + ck + '|0', sp.valHead(ck), 'num' + (ck === '*' ? ' tot' : ''))).join('');
     } else {
-      valHead1 = ms.map(m => `<th class="num">${esc(sp.mLabel(m))}</th>`).join('');
+      valHead1 = ms.map((m, mi) => hth(v, 'v:*|' + mi, sp.mLabel(m), 'num')).join('');
     }
     let head, body = '', foot = '';
     if (flat) {
-      head = `<tr>${sp.before.map(a => `<th${rs}${sp.attrNum(a) ? ' class="num"' : ''}>${esc(a.label || sp.L(a.col))}</th>`).join('')}${res.dims.map(d => `<th${rs}>${esc(sp.L(d))}</th>`).join('')}${sp.middle.map(a => `<th${rs}${sp.attrNum(a) ? ' class="num"' : ''}>${esc(a.label || sp.L(a.col))}</th>`).join('')}${valHead1}${sp.after.map(a => `<th${rs}${sp.attrNum(a) ? ' class="num"' : ''}>${esc(a.label || sp.L(a.col))}</th>`).join('')}</tr>${valHead2}`;
+      const ah = a => hth(v, a.col, a.label || sp.L(a.col), sp.attrNum(a) ? 'num' : '', rs);
+      head = `<tr>${sp.before.map(ah).join('')}${res.dims.map(d => hth(v, d, sp.L(d), '', rs)).join('')}${sp.middle.map(ah).join('')}${valHead1}${sp.after.map(ah).join('')}</tr>${valHead2}`;
       res.tree.forEach(n => {
         const idx = flatNodes.push(n) - 1;
         const dimTds = n.other ? `<td colspan="${res.dims.length}"><em>${esc(n.label)}</em></td>` : n.vals.map(x => `<td class="txt"${String(x).length > 34 ? ` title="${esc(x)}"` : ''}>${esc(x)}</td>`).join('');
@@ -812,7 +897,7 @@
         <tbody>${body || `<tr><td colspan="99" class="empty">No rows match the filters.</td></tr>`}</tbody>
         ${foot}
       </table></div>
-      <div class="more"><span>${res.cut ? `Top ${nInt(groups)} groups, ${nInt(res.count)} of ${nInt(rows.length)} rows.` : `${nInt(rows.length)} rows grouped.`} Click any value to see the rows behind it.</span></div>`;
+      <div class="more"><span>${res.cut ? `${nInt(groups)} groups shown, ${nInt(res.count)} of ${nInt(rows.length)} rows.` : `${nInt(rows.length)} rows grouped.`} Click any value to see the rows behind it. ${hfNote(v)}</span></div>`;
   }
 
   function openDrill(t, v, idx, ck) {
@@ -867,6 +952,91 @@
     inp.addEventListener('blur', () => finish(true));
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } if (e.key === 'Escape') finish(false); });
     if (inp.tagName === 'SELECT') inp.addEventListener('change', () => inp.blur());
+  }
+
+  // ---------- janela de filtro da coluna ----------
+  function closeHf() { const p = $('#hf-pop'); if (p) p.remove(); S.hfAnchor = null; }
+  /** Posiciona a janela de filtro junto ao botão; fecha se o botão saiu da tela. */
+  function placeHf() {
+    const pop = $('#hf-pop'), btn = S.hfAnchor;
+    if (!pop || !btn) return;
+    if (!btn.isConnected) return closeHf();
+    const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    if (r.bottom < 0 || r.top > window.innerHeight) return closeHf();
+    const left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
+    let top = r.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+    pop.style.left = left + 'px'; pop.style.top = top + 'px';
+  }
+  function openHf(btn, t, v, key) {
+    closeHf();
+    const { meta, typeOf } = viewRows(t, v, true, key);
+    const group = key.startsWith('v:');
+    const type = group ? 'number' : typeOf(key);
+    const numeric = type === 'number';
+    const cur = hfOf(v)[key];
+    const th = btn.closest('th');
+    const label = th ? th.textContent.trim() : key;
+    let body;
+    if (numeric) {
+      const op = cur && cur.type === 'num' ? cur.op : 'all';
+      const val = cur && cur.v !== undefined ? cur.v : '';
+      const opt = (o, l, withVal) => `<label class="hf-opt"><input type="radio" name="hf-op" value="${o}"${op === o ? ' checked' : ''}><span>${l}</span>${withVal ? `<input type="number" step="any" class="hf-v" data-for="${o}" value="${op === o ? esc(val) : ''}">` : ''}</label>`;
+      body = `<div class="hf-ops">${opt('all', 'Show all')}${opt('nonblank', 'Has a value')}${opt('blank', 'Is blank')}${opt('gt', 'Greater than', true)}${opt('lt', 'Less than', true)}${opt('eq', 'Equals', true)}</div>`;
+    } else {
+      const { rows } = viewRows(t, v, true, key);
+      const vals = E.distinct(rows, key, 2000).map(x => ({ value: blankKey(x.value), count: x.count }));
+      const sel = cur && cur.type === 'in' ? new Set(cur.vals) : null;
+      if (sel) sel.forEach(x => { if (!vals.some(y => y.value === x)) vals.push({ value: x, count: 0 }); });
+      vals.sort((a, b) => (a.value === '' ? 1 : b.value === '' ? -1 : E.cmp(a.value, b.value, type)));
+      body = `<input type="search" class="hf-q" placeholder="Search" aria-label="Search values">
+        <label class="hf-all"><input type="checkbox" class="hf-allbox"${!sel ? ' checked' : ''}><span>(Select all)</span></label>
+        <div class="hf-list">${vals.map(x => `<label><input type="checkbox" value="${esc(x.value)}"${!sel || sel.has(x.value) ? ' checked' : ''}><span>${esc(x.value === '' ? '(Blanks)' : type === 'date' ? fv(x.value, 'date', 'date') : x.value)}</span><em>${nInt(x.count)}</em></label>`).join('')}</div>`;
+    }
+    const pop = document.createElement('div');
+    pop.id = 'hf-pop'; pop.className = 'hf-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Filter ' + label);
+    pop.innerHTML = `
+      <div class="hf-sort">
+        <button data-hf="asc">${numeric ? 'Sort smallest to largest' : 'Sort A to Z'}</button>
+        <button data-hf="desc">${numeric ? 'Sort largest to smallest' : 'Sort Z to A'}</button>
+      </div>
+      ${body}
+      <div class="hf-actions"><button class="btn ghost sm" data-hf="clear"${cur ? '' : ' disabled'}>Clear filter</button><button class="btn primary sm" data-hf="ok">OK</button></div>`;
+    document.body.appendChild(pop);
+    S.hfAnchor = btn;
+    placeHf();
+    const q = pop.querySelector('.hf-q, .hf-v, input');
+    if (q) q.focus({ preventScroll: true });
+    const boxes = () => [...pop.querySelectorAll('.hf-list input[type=checkbox]')];
+    const allBox = pop.querySelector('.hf-allbox');
+    if (allBox) {
+      allBox.onchange = () => boxes().forEach(b => { if (!b.closest('label').hidden) b.checked = allBox.checked; });
+      pop.querySelector('.hf-list').onchange = () => { allBox.checked = boxes().every(b => b.checked); };
+      pop.querySelector('.hf-q').oninput = e => { const s2 = e.target.value.toLowerCase(); boxes().forEach(b => { b.closest('label').hidden = !b.closest('label').textContent.toLowerCase().includes(s2); }); };
+    }
+    pop.querySelectorAll('.hf-v').forEach(i => i.addEventListener('focus', () => { const rb = pop.querySelector(`input[name=hf-op][value="${i.dataset.for}"]`); if (rb) rb.checked = true; }));
+    const done = () => { closeHf(); S.ui.limit[v.id] = 300; fillView(t, v); };
+    pop.addEventListener('click', e => {
+      const b = e.target.closest('[data-hf]'); if (!b) return;
+      const a = b.dataset.hf, map = S.ui.hf[v.id] = S.ui.hf[v.id] || {};
+      if (a === 'asc' || a === 'desc') {
+        if (v.type === 'list') S.ui.sort[v.id] = { col: key, dir: a }; else S.ui.psort[v.id] = { key, dir: a };
+        return done();
+      }
+      if (a === 'clear') { delete map[key]; return done(); }
+      if (numeric) {
+        const op = (pop.querySelector('input[name=hf-op]:checked') || {}).value || 'all';
+        const vi = pop.querySelector(`.hf-v[data-for="${op}"]`);
+        if (op === 'all') delete map[key];
+        else if (vi && vi.value === '') { vi.focus(); return; }
+        else map[key] = { type: 'num', op, v: vi ? vi.value : '' };
+      } else {
+        const all = boxes(), on = all.filter(x => x.checked).map(x => x.value);
+        if (on.length === all.length) delete map[key]; else map[key] = { type: 'in', vals: on };
+      }
+      done();
+    });
+    pop.addEventListener('keydown', e => { if (e.key === 'Escape') { closeHf(); btn.focus(); } if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox])')) { e.preventDefault(); pop.querySelector('[data-hf=ok]').click(); } });
   }
 
   // ================= exportação =================
@@ -980,11 +1150,11 @@
   function openUpload(file) {
     const t = T();
     modal(`
-      <div class="m-head"><h2>Upload ${esc(t.name)} file</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
-      <p class="m-sub">Drop the raw file exactly as you receive it. Headers are read from row ${esc(t.headerRow)}${t.headerRow > 1 ? ' (rows above it are skipped)' : ''}.</p>
+      <div class="m-head"><h2>Enviar arquivo do ${esc(t.name)}</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
+      <p class="m-sub">Solte o arquivo bruto exatamente como ele vem. O cabeçalho é lido na linha ${esc(t.headerRow)}${t.headerRow > 1 ? ' (as linhas acima são ignoradas)' : ''}.</p>
       <label class="drop" id="drop">
         <input type="file" id="file-in" accept=".xlsx,.xlsm,.xls,.csv" hidden>
-        <strong>Drag the file here</strong><span>or click to choose one (.xlsx, .xls, .csv)</span>
+        <strong>Arraste o arquivo aqui</strong><span>ou clique para escolher (.xlsx, .xls, .csv)</span>
       </label>
       <div id="up-res"></div>`, { wide: true });
     const inp = $('#file-in'), drop = $('#drop');
@@ -1053,13 +1223,13 @@
 
   async function analyze(file) {
     const t = T(), box = $('#up-res');
-    if (!window.XLSX) { box.innerHTML = `<p class="err">The Excel reader did not load. Check your connection and reload.</p>`; return; }
-    box.innerHTML = `<div class="state small"><div class="spin"></div><p>Reading ${esc(file.name)}…</p></div>`;
+    if (!window.XLSX) { box.innerHTML = `<p class="err">A leitura de Excel não carregou. Verifique a conexão e recarregue.</p>`; return; }
+    box.innerHTML = `<div class="state small"><div class="spin"></div><p>Lendo ${esc(file.name)}…</p></div>`;
     let sheets;
     try { sheets = await parseWorkbook(file, t); }
-    catch (e) { box.innerHTML = `<p class="err">Could not read the file: ${esc(e.message)}</p>`; return; }
-    const ignoredNote = sheets.ignored.length ? `<p class="m-sub">Ignored as configured: ${sheets.ignored.map(esc).join(', ')}.</p>` : '';
-    if (!sheets.length) { box.innerHTML = `<p class="err">No sheet with a header row was found in this file.</p>${ignoredNote}`; return; }
+    catch (e) { box.innerHTML = `<p class="err">Não consegui ler o arquivo: ${esc(e.message)}</p>`; return; }
+    const ignoredNote = sheets.ignored.length ? `<p class="m-sub">Ignorada(s), como configurado: ${sheets.ignored.map(esc).join(', ')}.</p>` : '';
+    if (!sheets.length) { box.innerHTML = `<p class="err">Não encontrei nenhuma aba com cabeçalho neste arquivo.</p>${ignoredNote}`; return; }
     const used = new Set();
     t.views.forEach(v => {
       const add = c => { if (c && !c.startsWith('c:') && !c.startsWith('m:')) used.add(v.source + '\u0001' + c); };
@@ -1078,28 +1248,28 @@
         <td class="num">${esc(s.headerRow)}</td>
         <td class="num">${nInt(s.rows.length)}</td>
         <td class="num">${s.columns.length}</td>
-        <td>${!known ? '<span class="tag">New sheet</span>' : (!missing.length && !added.length ? '<span class="tag ok">Same columns</span>' : '')}
-            ${missing.length ? `<span class="tag ${broken.length ? 'bad' : 'warn'}" title="${esc(missing.join(', '))}">${missing.length} column(s) missing${broken.length ? ', used in tables' : ''}</span>` : ''}
-            ${added.length ? `<span class="tag" title="${esc(added.join(', '))}">${added.length} new column(s)</span>` : ''}</td>
+        <td>${!known ? '<span class="tag">Aba nova</span>' : (!missing.length && !added.length ? '<span class="tag ok">Colunas iguais</span>' : '')}
+            ${missing.length ? `<span class="tag ${broken.length ? 'bad' : 'warn'}" title="${esc(missing.join(', '))}">${missing.length} coluna(s) sumiram${broken.length ? ', usadas em tabelas' : ''}</span>` : ''}
+            ${added.length ? `<span class="tag" title="${esc(added.join(', '))}">${added.length} coluna(s) nova(s)</span>` : ''}</td>
       </tr>`;
     }).join('');
     box.innerHTML = `
-      <table class="grid up-tbl"><thead><tr><th>Sheet</th><th class="num">Header row</th><th class="num">Rows</th><th class="num">Columns</th><th>Compared with last file</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+      <table class="grid up-tbl"><thead><tr><th>Aba</th><th class="num">Cabeçalho na linha</th><th class="num">Linhas</th><th class="num">Colunas</th><th>Comparação com o último arquivo</th></tr></thead><tbody>${rowsHtml}</tbody></table>
       ${ignoredNote}
-      <p class="m-sub">The current data is kept as the "previous upload" and can be restored. Notes you typed stay linked to each row through its key column.</p>
+      <p class="m-sub">Os dados atuais ficam guardados como "envio anterior" e podem ser restaurados. Comentários digitados continuam ligados a cada linha pela coluna-chave.</p>
       <div class="prog" hidden><div></div></div>
-      <div class="m-actions"><button class="btn" data-act="modal-close">Cancel</button><button class="btn primary" id="up-go">Upload and update tracker</button></div>`;
+      <div class="m-actions"><button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" id="up-go">Enviar e atualizar o tracker</button></div>`;
     $('#up-go').onclick = async () => {
       const pick = $$('#up-res input[data-sheet]').filter(x => x.checked).map(x => sheets[+x.dataset.sheet]);
-      if (!pick.length) return toast('Select at least one sheet.', true);
-      const btn = $('#up-go'); btn.disabled = true; btn.textContent = 'Uploading…';
+      if (!pick.length) return toast('Escolha pelo menos uma aba.', true);
+      const btn = $('#up-go'); btn.disabled = true; btn.textContent = 'Enviando…';
       const prog = $('#up-res .prog'); prog.hidden = false;
       const meta = { fileName: file.name, uploadedAt: new Date().toISOString(), rowCount: pick.reduce((a, s) => a + s.rows.length, 0) };
       try {
         await A.upload(t.id, pick.map(s => ({ source: s.source, columns: s.columns, types: s.types, rows: s.rows })), meta, f => { prog.firstElementChild.style.width = Math.round(f * 100) + '%'; });
       } catch (e) {
-        btn.disabled = false; btn.textContent = 'Try again';
-        toast('Upload failed: ' + e.message + '. The previous data is still in place.', true);
+        btn.disabled = false; btn.textContent = 'Tentar de novo';
+        toast('O envio falhou: ' + e.message + '. Os dados anteriores continuam valendo.', true);
         return;
       }
       const old = S.data[t.id] || {};
@@ -1108,7 +1278,7 @@
       if (!t.defaultSource || !pick.find(s => s.source === t.defaultSource)) t.defaultSource = t.defaultSource || pick[0].source;
       dirty({ now: true });
       closeModal();
-      toast(`${t.name} updated with ${nInt(meta.rowCount)} rows.`);
+      toast(`${t.name} atualizado com ${nInt(meta.rowCount)} linhas.`);
       applyPendingSupp(t);
       render();
     };
@@ -1145,19 +1315,19 @@
     for (const f of t.suppFiles || []) {
       const map = S.suppPending[t.id + '|' + f.id];
       if (!map) continue;
-      try { const n = await saveSupp(t, f, map, currentKeys(t, f)); toast(`${f.name} applied again to the new file: ${nInt(n)} rows filled.`); render(); }
-      catch (e) { toast('Could not apply the ' + f.name + ': ' + e.message, true); }
+      try { const n = await saveSupp(t, f, map, currentKeys(t, f)); toast(`${f.name} aplicado de novo ao arquivo novo: ${nInt(n)} linhas preenchidas.`); render(); }
+      catch (e) { toast('Não consegui aplicar o ' + f.name + ': ' + e.message, true); }
     }
   }
   function openSupp(fid, file) {
     const t = T(), f = (t.suppFiles || []).find(x => x.id === fid);
     if (!f) return;
     modal(`
-      <div class="m-head"><h2>Upload ${esc(f.name)}</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
-      <p class="m-sub">Fills <b>${esc((f.bring || []).join(', '))}</b> for each row of the current ${esc(t.name)} data, matching <b>${esc(f.matchCol)}</b> with the file's <b>${esc(f.fileKey)}</b> column. Only those values are kept; the file itself is not stored.</p>
+      <div class="m-head"><h2>Enviar ${esc(f.name)}</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
+      <p class="m-sub">Preenche <b>${esc((f.bring || []).join(', '))}</b> em cada linha dos dados atuais do ${esc(t.name)}, cruzando <b>${esc(f.matchCol)}</b> com a coluna <b>${esc(f.fileKey)}</b> do arquivo. Só esses valores ficam guardados; o arquivo em si não é armazenado.</p>
       <label class="drop" id="drop">
         <input type="file" id="file-in" accept=".csv,.xlsx,.xls" hidden>
-        <strong>Drag the ${esc(f.name)} here</strong><span>or click to choose it (.csv)</span>
+        <strong>Arraste o ${esc(f.name)} aqui</strong><span>ou clique para escolher (.csv)</span>
       </label>
       <div id="up-res"></div>`, { wide: true });
     const inp = $('#file-in'), drop = $('#drop');
@@ -1169,18 +1339,18 @@
   }
   async function analyzeSupp(t, f, file) {
     const box = $('#up-res');
-    if (!window.XLSX) { box.innerHTML = `<p class="err">The file reader did not load. Check your connection and reload.</p>`; return; }
-    box.innerHTML = `<div class="state small"><div class="spin"></div><p>Reading ${esc(file.name)}…</p></div>`;
+    if (!window.XLSX) { box.innerHTML = `<p class="err">A leitura de arquivos não carregou. Verifique a conexão e recarregue.</p>`; return; }
+    box.innerHTML = `<div class="state small"><div class="spin"></div><p>Lendo ${esc(file.name)}…</p></div>`;
     let sheets;
     try { sheets = await parseWorkbook(file, { headerRow: 1, ignoreSheets: [] }); }
-    catch (e) { box.innerHTML = `<p class="err">Could not read the file: ${esc(e.message)}</p>`; return; }
+    catch (e) { box.innerHTML = `<p class="err">Não consegui ler o arquivo: ${esc(e.message)}</p>`; return; }
     const lc = x => String(x).trim().toLowerCase();
     const sh = sheets.find(x => x.columns.some(c => lc(c) === lc(f.fileKey)));
-    if (!sh) { box.innerHTML = `<p class="err">No "${esc(f.fileKey)}" column found in this file. Columns found: ${esc((sheets[0] ? sheets[0].columns : []).join(', '))}</p>`; return; }
+    if (!sh) { box.innerHTML = `<p class="err">Não encontrei a coluna "${esc(f.fileKey)}" neste arquivo. Colunas encontradas: ${esc((sheets[0] ? sheets[0].columns : []).join(', '))}</p>`; return; }
     const idx = c => sh.columns.findIndex(x => lc(x) === lc(c));
     const ki = idx(f.fileKey);
     const missing = (f.bring || []).filter(c => idx(c) < 0);
-    if (missing.length === (f.bring || []).length) { box.innerHTML = `<p class="err">None of the columns to bring (${esc((f.bring || []).join(', '))}) are in this file.</p>`; return; }
+    if (missing.length === (f.bring || []).length) { box.innerHTML = `<p class="err">Nenhuma das colunas a trazer (${esc((f.bring || []).join(', '))}) está neste arquivo.</p>`; return; }
     const map = new Map();
     sh.rows.forEach(r => {
       const k = E.normKey(r[ki]); if (!k) return;
@@ -1193,43 +1363,43 @@
     const noData = !keys.length;
     box.innerHTML = `
       <table class="grid up-tbl"><tbody>
-        <tr><td>Rows in ${esc(f.name)}</td><td class="num">${nInt(sh.rows.length)}</td></tr>
-        <tr><td>Rows in the current ${esc(t.name)} data</td><td class="num">${nInt(keys.length)}</td></tr>
-        <tr><td>Matched</td><td class="num"><b>${nInt(hits.length)}</b></td></tr>
-        <tr><td>Not found in ${esc(f.name)}</td><td class="num">${nInt(keys.length - hits.length)}</td></tr>
+        <tr><td>Linhas no ${esc(f.name)}</td><td class="num">${nInt(sh.rows.length)}</td></tr>
+        <tr><td>Linhas nos dados atuais do ${esc(t.name)}</td><td class="num">${nInt(keys.length)}</td></tr>
+        <tr><td>Encontradas</td><td class="num"><b>${nInt(hits.length)}</b></td></tr>
+        <tr><td>Não encontradas no ${esc(f.name)}</td><td class="num">${nInt(keys.length - hits.length)}</td></tr>
       </tbody></table>
-      ${missing.length ? `<p class="err">Missing in this file: ${esc(missing.join(', '))}.</p>` : ''}
-      <p class="m-sub">${noData ? `There is no ${esc(t.name)} data yet. The match will run when you upload it in this session.` : `Rows not found keep the value they already had, if any. If you upload a new ${esc(t.name)} file later in this session, this ${esc(f.name)} is applied to it automatically.`}</p>
-      <div class="m-actions"><button class="btn" data-act="modal-close">Cancel</button><button class="btn primary" id="up-go">${noData ? 'Keep for this session' : 'Fill in ' + esc((f.bring || []).join(', '))}</button></div>`;
+      ${missing.length ? `<p class="err">Faltando neste arquivo: ${esc(missing.join(', '))}.</p>` : ''}
+      <p class="m-sub">${noData ? `Ainda não há dados do ${esc(t.name)}. O cruzamento roda quando você enviar o arquivo nesta sessão.` : `Linhas não encontradas mantêm o valor que já tinham, se houver. Se você enviar um arquivo novo do ${esc(t.name)} depois, nesta sessão, este ${esc(f.name)} é aplicado a ele automaticamente.`}</p>
+      <div class="m-actions"><button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" id="up-go">${noData ? 'Guardar para esta sessão' : 'Preencher ' + esc((f.bring || []).join(', '))}</button></div>`;
     $('#up-go').onclick = async () => {
       S.suppPending[t.id + '|' + f.id] = map;
       if (JSON.stringify(f.columns) !== JSON.stringify(sh.columns)) { f.columns = sh.columns; dirty(); }
-      if (noData) { closeModal(); toast(f.name + ' kept for this session.'); return; }
-      const btn = $('#up-go'); btn.disabled = true; btn.textContent = 'Saving…';
-      try { const n = await saveSupp(t, f, map, keys); closeModal(); toast(`${nInt(n)} rows filled from the ${f.name}.`); render(); }
-      catch (e) { btn.disabled = false; btn.textContent = 'Try again'; toast('Could not save: ' + e.message, true); }
+      if (noData) { closeModal(); toast(f.name + ' guardado para esta sessão.'); return; }
+      const btn = $('#up-go'); btn.disabled = true; btn.textContent = 'Salvando…';
+      try { const n = await saveSupp(t, f, map, keys); closeModal(); toast(`${nInt(n)} linhas preenchidas a partir do ${f.name}.`); render(); }
+      catch (e) { btn.disabled = false; btn.textContent = 'Tentar de novo'; toast('Não consegui salvar: ' + e.message, true); }
     };
   }
 
   async function restorePrev() {
     const t = T();
-    if (!(await confirmDlg('Go back to the previous ' + t.name + ' upload?', 'Restore previous upload'))) return;
-    try { await A.restorePrev(t.id); S.data[t.id] = null; await ensureData(t.id, true); toast('Previous upload restored.'); }
+    if (!(await confirmDlg('Voltar para o envio anterior do ' + t.name + '?', 'Restaurar envio anterior'))) return;
+    try { await A.restorePrev(t.id); S.data[t.id] = null; await ensureData(t.id, true); toast('Envio anterior restaurado.'); }
     catch (e) { toast(e.message, true); }
   }
 
   // ================= login do desenvolvedor =================
   function askDevKey() {
     modal(`
-      <div class="m-head"><h2>Developer sign-in</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
-      <p class="m-sub">Use the password set as <code>DEV_KEY</code> in the Apps Script. This browser will remember it.</p>
-      <form class="inline-form" id="dk-form"><input type="password" id="dk" placeholder="Password" autofocus autocomplete="current-password"><button class="btn primary">Sign in</button></form>
+      <div class="m-head"><h2>Entrar no modo Developer</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
+      <p class="m-sub">Use a senha definida em <code>DEV_KEY</code> no Apps Script. Ela fica lembrada neste navegador.</p>
+      <form class="inline-form" id="dk-form"><input type="password" id="dk" placeholder="Senha" autofocus autocomplete="current-password"><button class="btn primary">Entrar</button></form>
       <p class="err" id="dk-err" hidden></p>`);
     $('#dk-form').onsubmit = async e => {
       e.preventDefault();
       const k = $('#dk').value.trim();
       try { await A.checkKey(k); A.setDevKey(k); S.devOk = true; closeModal(); setMode('dev'); }
-      catch (x) { const el = $('#dk-err'); el.hidden = false; el.textContent = x.message === 'dev_key' ? 'Wrong password.' : 'Error: ' + x.message; }
+      catch (x) { const el = $('#dk-err'); el.hidden = false; el.textContent = x.message === 'dev_key' ? 'Senha incorreta.' : 'Erro: ' + x.message; }
     };
   }
   function setMode(m) {
@@ -1239,6 +1409,7 @@
 
   // ================= eventos =================
   document.addEventListener('click', e => {
+    if (!e.target.closest('#hf-pop') && !e.target.closest('[data-act=hf]')) closeHf();
     const el = e.target.closest('[data-act]');
     if (!el) {
       // fecha popovers de filtro ao clicar fora
@@ -1257,6 +1428,8 @@
       case 'modal-close': closeModal(); break;
       case 'upload': if (isDev()) openUpload(); break;
       case 'supp': if (isDev()) openSupp(el.dataset.id); break;
+      case 'hf': if (v) { if ($('#hf-pop') && S.hfAnchor === el) closeHf(); else openHf(el, t, v, el.dataset.key); } break;
+      case 'hf-clear-all': if (v) { delete S.ui.hf[v.id]; delete S.ui.psort[v.id]; fillView(t, v); } break;
       case 'hl': if (v) { S.ui.hl[v.id] = !hlOn(v); A.LS.set('razao.hl', JSON.stringify(S.ui.hl)); el.setAttribute('aria-checked', hlOn(v)); fillView(t, v); } break;
       case 'restore': restorePrev(); break;
       case 'sort': {
@@ -1316,6 +1489,8 @@
     const f = e.dataTransfer && e.dataTransfer.files[0];
     if (f) { e.preventDefault(); const t = T(); const sf = (t.suppFiles || [])[0]; if (sf && /\.csv$/i.test(f.name)) openSupp(sf.id, f); else openUpload(f); }
   });
+  window.addEventListener('resize', () => placeHf());
+  document.addEventListener('scroll', e => { if (!(e.target.closest && e.target.closest('#hf-pop'))) placeHf(); }, true);
   window.addEventListener('hashchange', () => { const h = location.hash.replace('#', ''); if (S.ready && T(h) && h !== S.tid) { S.tid = h; render(); } });
 
   window.App = {
