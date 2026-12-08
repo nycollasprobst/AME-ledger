@@ -110,10 +110,22 @@
   }
 
   // ================= editor de tabela =================
+  // modo do editor: 'excel' (tabela dinâmica, arrastar campos) ou 'detail' (todas as opções)
+  S.ui.edMode = A.A.LS.get('razao.edmode') || 'excel';
+  function modeSwitch() {
+    return `<div class="ed-mode" role="group" aria-label="Modo do editor">
+      <button data-act="ed-mode" data-m="excel" class="${S.ui.edMode === 'excel' ? 'on' : ''}">Estilo Excel (tabela dinâmica)</button>
+      <button data-act="ed-mode" data-m="detail" class="${S.ui.edMode === 'detail' ? 'on' : ''}">Todas as opções</button></div>`;
+  }
   function edView(t, v) {
+    if (S.ui.edMode === 'excel') return edExcel(t, v);
+    return edDetail(t, v);
+  }
+  function edDetail(t, v) {
     const cols = A.columnsOf(t, v.source), meta = new Map(cols.map(c => [c.key, c]));
     const srcs = A.sourcesOf(t);
     let h = `<div class="ed" data-obj="view">
+      ${modeSwitch()}
       <div class="ed-head"><h2>${esc(v.name || 'Sem nome')}</h2>
         <div class="ed-acts"><button class="btn ghost sm" data-act="dup-view">Duplicar</button><button class="btn ghost sm danger" data-act="del-view">Excluir</button></div></div>`;
     h += sec('Geral',
@@ -146,6 +158,238 @@
     h += sec('Filtros para o leitor', chipsEd('viewerFilters', v.viewerFilters, cols, meta), 'Viram menus acima da tabela para quem está lendo.');
     if (v.type === 'pivot') h += sec('Detalhe ao clicar num valor', chipsEd('pivot.detail', v.pivot.detail, cols, meta), 'Colunas da janela de detalhe. Vazio: escolha automática.');
     return h + '</div>';
+  }
+
+  // ================= modo tabela dinâmica (estilo Excel) =================
+  const ZONES = [['filters', 'Filtros'], ['cols', 'Colunas'], ['rows', 'Linhas'], ['values', 'Valores']];
+  const AGG_SHORT = { sum: 'Soma de', count: 'Contagem de', avg: 'Média de', min: 'Mínimo de', max: 'Máximo de', distinct: 'Distintos de' };
+  function zoneItems(v, z) {
+    const p = v.pivot;
+    if (z === 'rows') return p.rows.map((k, i) => ({ key: k, i }));
+    if (z === 'cols') return p.colDim ? [{ key: p.colDim, i: 0 }] : [];
+    if (z === 'values') return p.measures.map((m, i) => ({ key: m.col || '', i, m }));
+    return v.filters.map((f, i) => ({ key: f.col, i, f }));
+  }
+  function usedKeys(v) {
+    const set = new Set();
+    ZONES.forEach(([z]) => zoneItems(v, z).forEach(x => { if (x.key) set.add(x.key); }));
+    (v.pivot.attrs || []).forEach(a => set.add(a.col));
+    return set;
+  }
+  function chipLabel(v, z, x, meta) {
+    const L = k => (meta.get(k) || {}).label || k;
+    if (z === 'values') return x.m.agg === 'count' && !x.m.col ? 'Contagem de linhas' : `${AGG_SHORT[x.m.agg] || ''} ${L(x.key)}`;
+    if (z === 'filters') {
+      const f = x.f;
+      if (!f.col) return 'Filtro sem coluna';
+      if (f.op === 'in') return `${L(f.col)}: ${Array.isArray(f.v) && f.v.length ? (f.v.length === 1 ? (f.v[0] || '(vazio)') : f.v.length + ' itens') : 'Todos'}`;
+      return `${L(f.col)} ${E.OP_LABEL_PT[f.op] || ''} ${E.isBlank(f.v) ? '' : f.v}${f.op === 'between' ? ' e ' + (f.v2 || '') : ''}`;
+    }
+    return L(x.key);
+  }
+  function edExcel(t, v) {
+    if (v.type !== 'pivot') {
+      return `<div class="ed" data-obj="view">${modeSwitch()}
+        <div class="ed-head"><h2>${esc(v.name || 'Sem nome')}</h2></div>
+        ${sec('Esta tabela é uma lista de linhas', `<p class="hint">O modo tabela dinâmica serve para resumos (agrupar, somar, abrir em colunas). Para editar esta lista, use "Todas as opções", ou transforme-a em tabela dinâmica.</p>
+          <div class="addrow"><button class="btn primary" data-act="to-pivot">Transformar em tabela dinâmica</button><button class="btn ghost" data-act="ed-mode" data-m="detail">Editar como lista</button></div>`)}
+      </div>`;
+    }
+    const cols = A.columnsOf(t, v.source), meta = new Map(cols.map(c => [c.key, c]));
+    const used = usedKeys(v);
+    const badge = c => c.type === 'number' ? '123' : c.type === 'date' ? 'data' : 'abc';
+    const fields = cols.map(c => `<li class="xf${used.has(c.key) ? ' on' : ''}" draggable="true" data-drag="field" data-key="${esc(c.key)}" title="Arraste para uma área, ou marque para incluir">
+        <label><input type="checkbox" data-act="xf-toggle" data-key="${esc(c.key)}"${used.has(c.key) ? ' checked' : ''}><span>${esc(c.label)}</span></label><em>${badge(c)}</em></li>`).join('');
+    const zone = ([z, label]) => {
+      const items = zoneItems(v, z);
+      return `<div class="xz" data-zone="${z}">
+        <div class="xz-h">${esc(label)}</div>
+        <div class="xz-list" data-zone="${z}">
+          ${items.map(x => `<div class="xc" draggable="true" data-drag="chip" data-zone="${z}" data-i="${x.i}" data-key="${esc(x.key)}">
+              <span class="xc-l"${z === 'filters' ? ' data-act="xc-filter"' : ''} data-zone="${z}" data-i="${x.i}">${esc(chipLabel(v, z, x, meta))}</span>
+              <button class="xc-m" data-act="xc-menu" data-zone="${z}" data-i="${x.i}" aria-label="Opções de ${esc(chipLabel(v, z, x, meta))}">▾</button></div>`).join('') || `<p class="xz-empty">Arraste campos aqui</p>`}
+        </div></div>`;
+    };
+    const p = v.pivot;
+    return `<div class="ed xl" data-obj="view">
+      ${modeSwitch()}
+      <div class="ed-head"><h2>${esc(v.name || 'Sem nome')}</h2>
+        <div class="ed-acts"><button class="btn ghost sm" data-act="dup-view">Duplicar</button><button class="btn ghost sm danger" data-act="del-view">Excluir</button></div></div>
+      <section class="es">
+        <h3>Campos da tabela dinâmica</h3>
+        <p class="hint">Marque um campo para incluir, ou arraste para a área que quiser: números vão para Valores (soma), textos para Linhas.</p>
+        <input type="search" class="xf-q" data-act="xf-search" placeholder="Procurar campo" aria-label="Procurar campo">
+        <ul class="xf-list">${fields}</ul>
+      </section>
+      <section class="es">
+        <h3>Arraste os campos entre as áreas abaixo</h3>
+        <div class="xz-grid">${ZONES.map(zone).join('')}</div>
+        ${(p.attrs || []).length ? `<p class="hint">Esta tabela também tem colunas de informação (${(p.attrs || []).map(a => esc(a.label || (meta.get(a.col) || {}).label || a.col)).join(', ')}). Elas são ajustadas em "Todas as opções".</p>` : ''}
+      </section>
+      ${sec('Ajustes rápidos',
+        fld('Nome da tabela', inp('name', v.name, { nav: 1 })) +
+        fld('Formato', seg('pivot.layout', p.layout || 'nested', [['flat', 'Tabular (uma linha por grupo)'], ['nested', 'Compacto (com subtotais)']])) +
+        `<div class="crow"><span class="lead">Ordenar por</span>${sel('pivot.sortBy', p.sortBy, [['label', 'rótulo das linhas']].concat(p.measures.map((m, i) => ['m' + i, chipLabel(v, 'values', { key: m.col, m }, meta)])))}${sel('pivot.sortDir', p.sortDir, [['asc', 'crescente'], ['desc', 'decrescente']])}</div>` +
+        `<div class="crow"><span class="lead">Mostrar só os</span>${inp('pivot.topN', p.topN || '', { t: 'number', type: 'num', ph: 'todos', rr: 1 })}<span class="lead">maiores</span></div>` +
+        fld('Linha de total', sel('pivot.totalRow', p.totalRow || 'all', [['all', 'em todas as colunas'], ['grand', 'só no total geral'], ['none', 'sem linha de total']])) +
+        chk('published', v.published, 'Publicada (aparece para os leitores)', { nav: 1 }))}
+    </div>`;
+  }
+
+  // ----- mover campos entre as áreas -----
+  function takeFrom(v, z, i) {
+    const p = v.pivot;
+    if (z === 'rows') return { key: p.rows.splice(i, 1)[0] };
+    if (z === 'cols') { const k = p.colDim; p.colDim = ''; return { key: k }; }
+    if (z === 'values') { const m = p.measures.splice(i, 1)[0]; return { key: m.col, m }; }
+    const f = v.filters.splice(i, 1)[0]; return { key: f.col, f };
+  }
+  function putInto(t, v, z, item, at) {
+    const p = v.pivot, cols = A.columnsOf(t, v.source), c = cols.find(x => x.key === item.key) || { type: 'text' };
+    const pos = (arr) => (at === undefined || at < 0 || at > arr.length) ? arr.length : at;
+    if (z === 'rows') { if (!item.key) return; const old = p.rows.indexOf(item.key); if (old >= 0) p.rows.splice(old, 1); p.rows.splice(pos(p.rows), 0, item.key); }
+    else if (z === 'cols') {
+      if (!item.key) return;
+      if (p.colDim && p.colDim !== item.key) A.toast('A área Colunas aceita um campo por vez; ' + ((cols.find(x => x.key === p.colDim) || {}).label || p.colDim) + ' saiu.');
+      p.colDim = item.key; p.rows = p.rows.filter(k => k !== item.key);
+    }
+    else if (z === 'values') p.measures.splice(pos(p.measures), 0, item.m || { agg: c.type === 'number' ? 'sum' : 'count', col: item.key, label: '', fmt: 'auto' });
+    else v.filters.splice(pos(v.filters), 0, item.f || { col: item.key, op: 'in', v: [] });
+  }
+  function afterChange(t) { rerenderEditor(t); rerenderNav(t); refreshPreview(t); A.dirty(); }
+
+  let drag = null;
+  document.addEventListener('dragstart', e => {
+    const el = e.target.closest && e.target.closest('[data-drag]');
+    if (!el || !el.closest('.xl')) return;
+    drag = el.dataset.drag === 'field' ? { src: 'field', key: el.dataset.key } : { src: 'chip', zone: el.dataset.zone, i: +el.dataset.i, key: el.dataset.key };
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', el.dataset.key); } catch (x) { /* ignore */ }
+    el.classList.add('dragging');
+  });
+  document.addEventListener('dragend', e => { drag = null; $$('.dragging,.xz.over').forEach(x => x.classList.remove('dragging', 'over')); $$('.xc.ins').forEach(x => x.classList.remove('ins')); });
+  function dropIndex(list, y) {
+    const chips = [...list.querySelectorAll('.xc')];
+    for (let k = 0; k < chips.length; k++) { const r = chips[k].getBoundingClientRect(); if (y < r.top + r.height / 2) return k; }
+    return chips.length;
+  }
+  document.addEventListener('dragover', e => {
+    if (!drag) return;
+    const z = e.target.closest && e.target.closest('.xz');
+    const listArea = e.target.closest && e.target.closest('.xf-list');
+    if (!z && !listArea) return;
+    e.preventDefault(); e.stopPropagation();
+    $$('.xz.over').forEach(x => x.classList.remove('over'));
+    if (z) z.classList.add('over');
+  });
+  document.addEventListener('drop', e => {
+    if (!drag) return;
+    const z = e.target.closest && e.target.closest('.xz');
+    const backToList = e.target.closest && e.target.closest('.xf-list');
+    if (!z && !backToList) return;
+    e.preventDefault(); e.stopPropagation();
+    const t = A.T(), v = curView(t), d = drag; drag = null;
+    if (!v) return;
+    if (backToList) { if (d.src === 'chip') { takeFrom(v, d.zone, d.i); afterChange(t); } return; }
+    const to = z.dataset.zone;
+    let at = dropIndex(z.querySelector('.xz-list'), e.clientY);
+    let item;
+    if (d.src === 'chip') {
+      if (d.zone === to && d.i < at) at--;
+      item = takeFrom(v, d.zone, d.i);
+      if (d.zone !== to && to !== 'values' && item.f) item = { key: item.key };
+      if (d.zone !== to && item.m && to !== 'values') item = { key: item.key };
+    } else item = { key: d.key };
+    putInto(t, v, to, item, at);
+    afterChange(t);
+  });
+
+  // ----- menus e filtros dos campos -----
+  function popAt(anchor, html) {
+    const old = $('#xl-pop'); if (old) old.remove();
+    const pop = document.createElement('div');
+    pop.id = 'xl-pop'; pop.className = 'hf-pop xl-pop'; pop.innerHTML = html;
+    document.body.appendChild(pop);
+    const r = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    pop.style.left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8) + 'px';
+    pop.style.top = (r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+    return pop;
+  }
+  function closePop() { const p = $('#xl-pop'); if (p) p.remove(); }
+  document.addEventListener('click', e => { if ($('#xl-pop') && !e.target.closest('#xl-pop') && !e.target.closest('[data-act=xc-menu],[data-act=xc-filter]')) closePop(); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
+
+  function chipMenu(t, v, z, i, anchor) {
+    const moves = ZONES.filter(([zz]) => zz !== z).map(([zz, l]) => `<button data-x="move" data-to="${zz}">Mover para ${l}</button>`).join('');
+    let extra = '';
+    if (z === 'values') {
+      const m = v.pivot.measures[i];
+      extra = `<div class="xp-h">Resumir valores por</div>` + Object.entries(AGG_SHORT).map(([a, l]) => `<button data-x="agg" data-agg="${a}" class="${m.agg === a ? 'on' : ''}">${l.replace(' de', '')}</button>`).join('') +
+        `<div class="xp-h">Formato do número</div><select data-x="fmt">${fmtOpts('number').map(([k, l]) => `<option value="${k}"${(m.fmt || 'auto') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+         <div class="xp-h">Nome na tabela</div><input type="text" data-x="label" value="${esc(m.label || '')}" placeholder="${esc(chipLabel(v, 'values', { key: m.col, m }, new Map(A.columnsOf(t, v.source).map(c => [c.key, c]))))}">`;
+    }
+    if (z === 'rows') {
+      const k = v.pivot.rows[i];
+      extra = `<div class="xp-h">Cabeçalho na tabela</div><input type="text" data-x="plabel" value="${esc((v.pivot.labels || {})[k] || '')}" placeholder="opcional">`;
+    }
+    const n = zoneItems(v, z).length;
+    const pop = popAt(anchor, `<div class="xp">
+      ${extra}
+      ${z !== 'cols' && n > 1 ? `<div class="xp-h">Posição</div><button data-x="up"${i === 0 ? ' disabled' : ''}>Mover para cima</button><button data-x="down"${i === n - 1 ? ' disabled' : ''}>Mover para baixo</button>` : ''}
+      <div class="xp-h">Área</div>${moves}
+      <button data-x="remove" class="danger">Remover campo</button></div>`);
+    pop.addEventListener('click', e => {
+      const b = e.target.closest('button[data-x]'); if (!b || b.disabled) return;
+      const x = b.dataset.x;
+      if (x === 'agg') { v.pivot.measures[i].agg = b.dataset.agg; if (b.dataset.agg === 'count' && !v.pivot.measures[i].col) v.pivot.measures[i].col = ''; }
+      else if (x === 'up' || x === 'down') {
+        const arr = z === 'rows' ? v.pivot.rows : z === 'values' ? v.pivot.measures : v.filters, j = i + (x === 'up' ? -1 : 1);
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      else if (x === 'move') { let item = takeFrom(v, z, i); if (b.dataset.to !== 'values' && item.m) item = { key: item.key }; if (b.dataset.to !== 'filters' && item.f) item = { key: item.key }; putInto(t, v, b.dataset.to, item); }
+      else if (x === 'remove') takeFrom(v, z, i);
+      closePop(); afterChange(t);
+    });
+    pop.addEventListener('change', e => {
+      const el = e.target;
+      if (el.dataset.x === 'fmt') { v.pivot.measures[i].fmt = el.value; refreshPreview(t); A.dirty(); }
+    });
+    pop.addEventListener('input', e => {
+      const el = e.target;
+      if (el.dataset.x === 'label') { v.pivot.measures[i].label = el.value; refreshPreview(t); A.dirty(); }
+      if (el.dataset.x === 'plabel') { const k = v.pivot.rows[i]; v.pivot.labels = v.pivot.labels || {}; if (el.value.trim()) v.pivot.labels[k] = el.value; else delete v.pivot.labels[k]; refreshPreview(t); A.dirty(); }
+    });
+  }
+
+  function filterPop(t, v, i, anchor) {
+    const f = v.filters[i];
+    if (f.op !== 'in') {
+      popAt(anchor, `<div class="xp"><p class="hint">Este filtro usa a condição "${esc(E.OP_LABEL_PT[f.op] || f.op)}". Ajuste em "Todas as opções", ou remova e arraste o campo de novo para escolher valores da lista.</p></div>`);
+      return;
+    }
+    const rows = A.rowsOf(t, v.source);
+    const vals = rows.length ? E.distinct(rows, f.col, 2000) : [];
+    const sel = Array.isArray(f.v) && f.v.length ? new Set(f.v) : null;
+    const pop = popAt(anchor, `
+      ${vals.length ? `<input type="search" class="hf-q" placeholder="Procurar" aria-label="Procurar valores">
+        <label class="hf-all"><input type="checkbox" class="hf-allbox"${!sel ? ' checked' : ''}><span>(Selecionar tudo)</span></label>
+        <div class="hf-list">${vals.map(x => `<label><input type="checkbox" value="${esc(x.value)}"${!sel || sel.has(x.value) ? ' checked' : ''}><span>${esc(x.value || E.EMPTY_LABEL)}</span><em>${A.nInt(x.count)}</em></label>`).join('')}</div>`
+      : `<p class="hint">Envie um arquivo para escolher da lista. Por enquanto, digite os valores separados por ;</p><input type="text" class="xf-typed" value="${esc((f.v || []).join('; '))}">`}
+      <div class="hf-actions"><button class="btn ghost sm" data-x="all">Limpar filtro</button><button class="btn primary sm" data-x="ok">OK</button></div>`);
+    const boxes = () => [...pop.querySelectorAll('.hf-list input[type=checkbox]')];
+    const allBox = pop.querySelector('.hf-allbox');
+    if (allBox) {
+      allBox.onchange = () => boxes().forEach(b => { if (!b.closest('label').hidden) b.checked = allBox.checked; });
+      pop.querySelector('.hf-list').onchange = () => { allBox.checked = boxes().every(b => b.checked); };
+      pop.querySelector('.hf-q').oninput = e => { const q = e.target.value.toLowerCase(); boxes().forEach(b => { b.closest('label').hidden = !b.closest('label').textContent.toLowerCase().includes(q); }); };
+    }
+    pop.addEventListener('click', e => {
+      const b = e.target.closest('button[data-x]'); if (!b) return;
+      if (b.dataset.x === 'all') f.v = [];
+      else if (allBox) { const all = boxes(), on = all.filter(x => x.checked).map(x => x.value); f.v = on.length === all.length ? [] : on; }
+      else f.v = pop.querySelector('.xf-typed').value.split(';').map(x => x.trim()).filter(Boolean);
+      closePop(); afterChange(t);
+    });
   }
 
   function columnsEd(v, cols, meta) {
@@ -642,6 +886,11 @@
       S.listV = (S.listV || 0) + 1; A.dirty(); refreshPreview(A.T());
       return;
     }
+    if (e.target.dataset.act === 'xf-search') {
+      const q = e.target.value.trim().toLowerCase();
+      $$('.xf-list .xf').forEach(li => { li.hidden = q && !li.textContent.toLowerCase().includes(q); });
+      return;
+    }
     if (e.target.dataset.act === 'list-search') {
       const q = e.target.value.trim().toLowerCase();
       $$('.list-tbl tbody tr').forEach(tr => { tr.hidden = q && ![...tr.querySelectorAll('input')].some(i => i.value.toLowerCase().includes(q)); });
@@ -657,6 +906,19 @@
   document.addEventListener('change', e => {
     const el = e.target, t = A.T();
     if (el.matches('[data-bind]')) return onBind(el, false);
+    if (el.dataset.act === 'xf-toggle') {
+      const v = curView(t); if (!v) return;
+      const key = el.dataset.key, c = A.columnsOf(t, v.source).find(x => x.key === key) || { type: 'text' };
+      if (el.checked) putInto(t, v, c.type === 'number' ? 'values' : 'rows', { key });
+      else {
+        v.pivot.rows = v.pivot.rows.filter(k => k !== key);
+        if (v.pivot.colDim === key) v.pivot.colDim = '';
+        v.pivot.measures = v.pivot.measures.filter(m => m.col !== key);
+        v.filters = v.filters.filter(f => f.col !== key);
+        v.pivot.attrs = (v.pivot.attrs || []).filter(a => a.col !== key);
+      }
+      return afterChange(t);
+    }
     if (el.dataset.act === 'add-sel') {
       if (!el.value) return;
       const box = el.closest('[data-obj]'), obj = objFor(box.dataset.obj, t);
@@ -688,9 +950,18 @@
     const obj = box ? objFor(box.dataset.obj, t) : null;
     switch (act) {
       case 'ed': S.edit = { kind: el.dataset.kind, id: el.dataset.id || null }; if (S.edit.kind === 'access') ACC = null; render(t); break;
+      case 'ed-mode': S.ui.edMode = el.dataset.m; A.A.LS.set('razao.edmode', S.ui.edMode); rerenderEditor(t); break;
+      case 'to-pivot': {
+        const v = curView(t); v.type = 'pivot';
+        if (!v.pivot.rows.length) { const c = A.columnsOf(t, v.source).find(c => c.type === 'text'); if (c) v.pivot.rows = [c.key]; }
+        render(t); A.dirty(); break;
+      }
+      case 'xc-menu': { const v = curView(t); if (v) chipMenu(t, v, el.dataset.zone, +el.dataset.i, el); break; }
+      case 'xc-filter': { const v = curView(t); if (v) filterPop(t, v, +el.dataset.i, el); break; }
       case 'new-view': {
         const v = A.normView({}, t);
         v.columns = A.columnsOf(t, v.source).filter(c => c.kind === 'raw').slice(0, 6).map(c => ({ col: c.key }));
+        if (S.ui.edMode === 'excel') { v.type = 'pivot'; v.name = 'Nova tabela dinâmica'; v.pivot.rows = []; v.pivot.measures = []; v.pivot.layout = 'flat'; }
         t.views.push(v); S.edit = { kind: 'view', id: v.id }; render(t); A.dirty(); break;
       }
       case 'dup-view': {

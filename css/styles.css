@@ -412,6 +412,42 @@ th.num .th-in { justify-content: flex-end; }
 .hf-actions { display: flex; justify-content: flex-end; gap: 6px; padding-top: 4px; border-top: 1px solid var(--rule-2); }
 .hf-note { margin-left: 8px; color: var(--ink); }
 
+/* editor: alternância de modo e tabela dinâmica estilo Excel */
+.ed-mode { display: flex; border: 1px solid var(--rule); border-radius: 4px; padding: 2px; gap: 2px; margin-bottom: 14px; }
+.ed-mode button { flex: 1; border: 0; background: none; padding: 7px 8px; white-space: nowrap; border-radius: 3px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.ed-mode button.on { background: #000; color: #fff; }
+.xf-q { width: 100%; }
+.xf-list { list-style: none; margin: 0; padding: 4px; max-height: 220px; overflow: auto; border: 1px solid var(--rule); border-radius: 4px; display: grid; gap: 1px; }
+.xf { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 6px; border-radius: 3px; cursor: grab; font-size: 13px; }
+.xf:hover { background: var(--panel-2); }
+.xf label { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; flex: 1; }
+.xf label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xf.on label span { font-weight: 600; }
+.xf em { font-style: normal; font-size: 11px; color: var(--ink-2); border: 1px solid var(--rule); border-radius: 3px; padding: 0 4px; flex: none; }
+.xz-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.xz { border: 1px solid var(--rule); border-radius: 4px; min-height: 120px; display: flex; flex-direction: column; background: var(--panel); transition: border-color .12s, background .12s; }
+.xz.over { border-color: var(--ink); background: var(--panel-2); }
+.xz-h { font-size: 12px; font-weight: 600; color: var(--ink-2); padding: 6px 8px; border-bottom: 1px solid var(--rule-2); }
+.xz-list { padding: 6px; display: grid; gap: 4px; align-content: start; flex: 1; }
+.xz-empty { margin: 0; font-size: 12px; color: var(--ink-2); text-align: center; padding: 14px 4px; border: 1px dashed var(--rule); border-radius: 3px; }
+.xc { display: flex; align-items: center; gap: 4px; background: var(--panel-2); border: 1px solid var(--rule); border-radius: 3px; padding: 3px 3px 3px 8px; font-size: 12px; cursor: grab; }
+.xc:hover { border-color: var(--ink); }
+.xc.dragging, .xf.dragging { opacity: .45; }
+.xc-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xc-l[data-act=xc-filter] { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.xc-m { flex: none; border: 0; background: none; width: 22px; height: 22px; border-radius: 3px; font-size: 11px; color: var(--ink-2); }
+.xc-m:hover { background: var(--panel); color: var(--ink); }
+.xl-pop { width: 250px; }
+.xp { display: grid; gap: 2px; }
+.xp-h { font-size: 11px; font-weight: 600; color: var(--ink-2); padding: 6px 6px 2px; }
+.xp button { all: unset; cursor: pointer; padding: 5px 6px; border-radius: 3px; font-size: 13px; }
+.xp button:hover, .xp button:focus-visible { background: var(--panel-2); }
+.xp button.on { font-weight: 700; }
+.xp button.on::before { content: '✓ '; }
+.xp button:disabled { opacity: .4; cursor: default; }
+.xp button.danger { color: var(--red); margin-top: 4px; border-top: 1px solid var(--rule-2); }
+.xp select, .xp input { width: 100%; min-height: 30px; font-size: 13px; margin: 0 0 2px; }
+
 /* listas de consulta */
 .dev.wide-ed { grid-template-columns: 220px minmax(0, 1.25fr) minmax(0, 1fr); }
 .list-wrap { max-height: 62vh; }
