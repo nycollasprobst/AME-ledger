@@ -172,6 +172,15 @@
       }
       return call('POST', { action: 'archiveNotes', key: this.devKey, id, notes });
     },
+    async pruneNotes(tracker, drop) {
+      if (this.isLocal) {
+        const d = local.get('data.' + tracker) || { sources: [], notes: {} };
+        const n = d.notes || {}; let removed = 0;
+        Object.keys(drop).forEach(f => (drop[f] || []).forEach(k => { if (n[f] && k in n[f]) { delete n[f][k]; removed++; } }));
+        local.set('data.' + tracker, d); return { removed };
+      }
+      return call('POST', { action: 'pruneNotes', key: this.devKey, tracker, drop });
+    },
     async notify(msg) {
       if (this.isLocal) { const box = local.get('outbox') || []; box.push(Object.assign({ at: new Date().toISOString() }, msg)); local.set('outbox', box.slice(-20)); return { ok: true, sentAt: new Date().toISOString(), to: msg.to, cc: msg.cc || [] }; }
       return call('POST', Object.assign({ action: 'notify', key: this.devKey }, msg));

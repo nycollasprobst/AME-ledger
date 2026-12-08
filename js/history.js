@@ -108,11 +108,50 @@
       };
       await API.archiveSave(entry);
       await loadList(t, true);
+      await pruneNotes(t, oldData, newData);
       return true;
     } catch (e) {
       A.toast('O arquivo foi enviado, mas não consegui guardar no histórico: ' + e.message, true);
       return false;
     }
+  }
+
+  /** Comentários e valores trazidos (ex.: EB creator) de linhas que não estão nem no arquivo novo nem no anterior
+   *  saem da aba _notes. Eles continuam guardados no histórico, com a semana a que pertencem. */
+  async function pruneNotes(t, oldData, newData) {
+    try {
+      const notes = (newData && newData.notes) || {};
+      const fields = [];
+      (t.manualColumns || []).forEach(m => { if (m.keyColumn && !/^[cmx]:/.test(m.keyColumn)) fields.push({ id: m.id, source: m.source, col: m.keyColumn }); });
+      (t.suppFiles || []).forEach(f => (f.bring || []).forEach(c => { if (f.matchCol && !/^[cmx]:/.test(f.matchCol)) fields.push({ id: A.suppKey(f, c), source: f.source, col: f.matchCol }); }));
+      const drop = {};
+      let total = 0;
+      fields.forEach(fd => {
+        const store = notes[fd.id];
+        if (!store || !Object.keys(store).length) return;
+        const seen = new Set();
+        let found = false;
+        [newData, oldData].forEach(d => (d && d.sources || []).forEach(s => {
+          if (fd.source && s.source !== fd.source) return;
+          const i = s.columns.indexOf(fd.col);
+          if (i < 0) return;
+          found = true;
+          const ty = (s.types || {})[fd.col] || 'text';
+          s.rows.forEach(r => {
+            const raw = r[i];
+            if (raw === null || raw === undefined || raw === '') return;
+            seen.add(String(raw)); seen.add(String(E.coerce(raw, ty))); seen.add(E.normKey(raw)); seen.add(E.refKey(raw));
+          });
+        }));
+        if (!found || !seen.size) return; // sem a coluna-chave, não mexe em nada
+        const gone = Object.keys(store).filter(k => !seen.has(k) && !seen.has(E.normKey(k)) && !seen.has(E.refKey(k)));
+        // segurança: se quase tudo sumiria, algo está estranho com o arquivo; não apaga
+        if (gone.length && (gone.length < Object.keys(store).length * 0.9 || Object.keys(store).length <= 20)) { drop[fd.id] = gone; total += gone.length; }
+      });
+      if (!total) return;
+      await API.pruneNotes(t.id, drop);
+      Object.keys(drop).forEach(f => drop[f].forEach(k => { delete notes[f][k]; }));
+    } catch (e) { /* limpeza é opcional; tenta de novo no próximo envio */ }
   }
 
   /** Se o arquivo que está valendo ainda não está no histórico (enviado antes do histórico existir), guarda sozinho. */
