@@ -122,6 +122,17 @@
       ((ar && ar.views) || []).forEach(v => { if (v.type === 'charts' && v.description === 'Where the open balance sits: by aging, by customer and by owner.') v.description = 'Where the open balance sits: by aging and by customer, and how it has moved.'; });
       c.schemaVersion = 11;
     }
+    // v12: aba Compare, variação no TOP 20 e tickets novos/que saíram no EBs on HOLD
+    if ((c.schemaVersion || 1) < 12) {
+      const ar = (c.trackers || []).find(t => t.id === 'ar'), eb = (c.trackers || []).find(t => t.id === 'ebs');
+      if (ar) {
+        const top = (ar.views || []).find(v => v.type === 'pivot' && v.pivot && v.pivot.topN > 0);
+        if (top && top.pivot.delta === undefined) top.pivot.delta = true;
+        if (!(ar.views || []).some(v => v.type === 'compare')) { const i = ar.views.findIndex(v => v.type === 'charts'); ar.views.splice(i < 0 ? ar.views.length : i + 1, 0, window.makeArCompare()); }
+      }
+      ((eb && eb.views) || []).forEach(v => { if (v.type === 'pivot' && !v.changes && (v.pivot.rows || []).includes('Reference')) v.changes = { key: 'Reference' }; });
+      c.schemaVersion = 12;
+    }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });
@@ -157,9 +168,9 @@
     if (d && d.sources) d.sources.forEach(s => set.add(s.source));
     return [...set];
   }
-  function srcData(t, source) { const d = S.data[t.id]; return d && d.sources ? d.sources.find(s => s.source === source) : null; }
-  function colTypes(t, source) {
-    const src = srcData(t, source);
+  function srcData(t, source, dd) { const d = dd || S.data[t.id]; return d && d.sources ? d.sources.find(s => s.source === source) : null; }
+  function colTypes(t, source, dd) {
+    const src = srcData(t, source, dd);
     return Object.assign({}, (t.schema[source] || {}).types, src ? src.types : {}, t.typeOverrides[source] || {});
   }
   function columnsOf(t, source) {
@@ -187,19 +198,20 @@
   }
 
   /** Linhas tipadas + calculadas + manuais (com cache). */
-  function rowsOf(t, source) {
-    const d = S.data[t.id];
-    const src = srcData(t, source);
+  /** dd: outro conjunto de dados (ex.: um report antigo do histórico, para comparar); o padrão é o atual. */
+  function rowsOf(t, source, dd) {
+    const d = dd || S.data[t.id];
+    const src = srcData(t, source, d);
     if (!src) return [];
     const calcDefs = t.calcColumns.filter(c => c.source === source);
     const mans = t.manualColumns.filter(m => m.source === source);
     const supps = (t.suppFiles || []).filter(f => f.source === source);
     const ef = entryFilter(t, src.columns);
     const sig = [d._v || 0, d._nv || 0, S.listV || 0, JSON.stringify(t.importFilters || []), JSON.stringify(calcDefs), JSON.stringify(mans), JSON.stringify(supps.map(f => [f.id, f.matchCol, f.bring])), JSON.stringify(t.typeOverrides[source] || {})].join('|');
-    const key = t.id + '|' + source;
+    const key = t.id + '|' + source + (dd ? '|' + (dd._id || 'x') : '');
     const hit = S.cache.get(key);
     if (hit && hit.sig === sig) return hit.rows;
-    const types = colTypes(t, source), cols = src.columns, ref = refDate(d);
+    const types = colTypes(t, source, d), cols = src.columns, ref = refDate(d);
     const ctx = { lists: S.cfg.lists || {} };
     const calcs = calcDefs.map(def => ['c:' + def.id, E.makeCalc(def, def.ref === 'today' ? today() : ref, ctx)]);
     const sp = [];
@@ -277,6 +289,7 @@
         rows = rows.filter(r => cols.some(c => { const x = r[c]; return x !== null && x !== undefined && String(x).toLowerCase().includes(q); }));
       }
       rows = rowHf(rows, v, except);
+      if (window.Cmp) rows = window.Cmp.onlyNewFilter(t, v, rows);
     }
     return { rows, typeOf, meta, ref };
   }
@@ -677,11 +690,11 @@
     if (S.data[t.id] && !src) return `<div class="vb"><div class="state small"><p>The latest file has no <b>${esc(v.source)}</b> sheet. Pick another source sheet or upload a file that has it.</p></div></div>`;
     const meta = metaMap(t, v.source);
     const qfs = (v.viewerFilters || []).filter(c => meta.has(c));
-    if (v.type === 'charts') return `
+    if (v.type === 'charts' || v.type === 'compare') return `
       <div class="vb ch-vb" data-vid="${esc(v.id)}" ${preview ? 'data-preview="1"' : ''}>
         ${v.description ? `<p class="vb-desc">${esc(v.description)}</p>` : ''}
         ${qfs.length ? `<div class="vb-tools"><div class="qf-row">${qfs.map(c => qfControl(t, v, c, meta)).join('')}</div></div>` : ''}
-        <div class="ch-root"></div>
+        <div class="${v.type === 'charts' ? 'ch-root' : 'cp-root ch-root'}"></div>
       </div>`;
     return `
       <div class="vb" data-vid="${esc(v.id)}" ${preview ? 'data-preview="1"' : ''}>
@@ -698,6 +711,7 @@
             <button class="btn ghost" data-act="export">Download Excel</button>
           </div>
         </div>
+        <div class="vb-chg"></div>
         <div class="vb-table"></div>
       </div>`;
   }
@@ -735,6 +749,9 @@
     const root = $(`.vb[data-vid="${CSS.escape(v.id)}"]`);
     if (!root) return;
     if (v.type === 'charts') { if (window.Charts) window.Charts.fill(t, v); return; }
+    if (v.type === 'compare') { if (window.Cmp) window.Cmp.fillCompare(t, v); return; }
+    const chg = root.querySelector('.vb-chg');
+    if (chg && window.Cmp) { const h = window.Cmp.strip(t, v); chg.innerHTML = h; chg.hidden = !h; }
     const { rows, typeOf, meta, ref } = viewRows(t, v);
     // indicadores
     const kp = (v.kpis || []).filter(k => k.agg);
@@ -942,7 +959,7 @@
   }
 
   /** Célula de coluna de informação; colunas manuais (ex.: Comments) ficam editáveis. */
-  function attrTd(t, sp, n, a) {
+  function attrTd(t, sp, n, a, X) {
     if (n.other) return '<td></td>';
     if (a.col.startsWith('m:')) {
       const m = t.manualColumns.find(x => 'm:' + x.id === a.col);
@@ -952,7 +969,7 @@
       return `<td class="note-ro">${esc(val)}</td>`;
     }
     const txt = sp.attrText(n, a);
-    return `<td class="${sp.attrCtr(a) ? 'num' : 'txt'}"${txt.length > 34 ? ` title="${esc(txt)}"` : ''}>${esc(txt)}</td>`;
+    return `<td class="${sp.attrCtr(a) ? 'num' : 'txt'}"${txt.length > 34 ? ` title="${esc(txt)}"` : ''}>${X ? X.attr(n, a, esc(txt)) : esc(txt)}</td>`;
   }
 
   function pivotTable(t, v, rows, typeOf, meta) {
@@ -1001,16 +1018,18 @@
     let head, body = '', foot = '';
     if (flat) {
       const ah = a => hth(v, a.col, a.label || sp.L(a.col), sp.attrCtr(a) ? 'num' : '', rs, 'attr:' + a.col);
-      head = `<tr>${sp.before.map(ah).join('')}${res.dims.map(d => hth(v, d, sp.L(d), '', rs, 'dim:' + d)).join('')}${sp.middle.map(ah).join('')}${valHead1}${sp.after.map(ah).join('')}</tr>${valHead2}`;
+      const X = window.Cmp ? window.Cmp.extras(t, v, sp) : null;
+      head = `<tr>${sp.before.map(ah).join('')}${res.dims.map(d => hth(v, d, sp.L(d), '', rs, 'dim:' + d)).join('')}${sp.middle.map(ah).join('')}${valHead1}${X ? X.head(rs) : ''}${sp.after.map(ah).join('')}</tr>${valHead2}`;
+      let rank = 0;
       res.tree.forEach(n => {
         const idx = flatNodes.push(n) - 1;
-        const dimTds = n.other ? `<td colspan="${res.dims.length}"><em>${esc(n.label)}</em></td>` : n.vals.map(x => `<td class="txt"${String(x).length > 34 ? ` title="${esc(x)}"` : ''}>${esc(x)}</td>`).join('');
-        body += `<tr>${sp.before.map(a => attrTd(t, sp, n, a)).join('')}${dimTds}${sp.middle.map(a => attrTd(t, sp, n, a)).join('')}${valueCells(n, idx, false)}${sp.after.map(a => attrTd(t, sp, n, a)).join('')}</tr>`;
+        const dimTds = n.other ? `<td colspan="${res.dims.length}"><em>${esc(n.label)}</em></td>` : n.vals.map((x, di) => `<td class="txt"${String(x).length > 34 ? ` title="${esc(x)}"` : ''}>${X ? X.dim(n, res.dims[di], x) : esc(x)}</td>`).join('');
+        body += `<tr>${sp.before.map(a => attrTd(t, sp, n, a, X)).join('')}${dimTds}${sp.middle.map(a => attrTd(t, sp, n, a, X)).join('')}${valueCells(n, idx, false)}${X ? X.cells(n, n.other ? -1 : rank++) : ''}${sp.after.map(a => attrTd(t, sp, n, a, X)).join('')}</tr>`;
       });
       if (sp.totalRow !== 'none') {
         const totIdx = flatNodes.push({ label: 'Total', rows: [].concat(...res.tree.map(n => n.rows)), cells: res.total, path: [] }) - 1;
         const lead = sp.before.length + res.dims.length + sp.middle.length;
-        foot = `<tfoot><tr><td colspan="${lead}" class="t-l">Total</td>${valueCells({ cells: res.total, level: -1 }, totIdx, true)}${sp.after.map(() => '<td></td>').join('')}</tr></tfoot>`;
+        foot = `<tfoot><tr><td colspan="${lead}" class="t-l">Total</td>${valueCells({ cells: res.total, level: -1 }, totIdx, true)}${X ? X.foot() : ''}${sp.after.map(() => '<td></td>').join('')}</tr></tfoot>`;
       }
     } else {
       const dimHead = res.dims.map(d => sp.L(d)).join(' › ');
@@ -1218,16 +1237,18 @@
     const out = [];
     let headers;
     if (flat) {
-      headers = sp.before.map(a => a.label || sp.L(a.col)).concat(res.dims.map(d => sp.L(d)), sp.middle.map(a => a.label || sp.L(a.col)), valHeads, sp.after.map(a => a.label || sp.L(a.col)));
+      const X = window.Cmp ? window.Cmp.extras(t, v, sp) : null;
+      headers = sp.before.map(a => a.label || sp.L(a.col)).concat(res.dims.map(d => sp.L(d)), sp.middle.map(a => a.label || sp.L(a.col)), valHeads, X ? X.exportHead() : [], sp.after.map(a => a.label || sp.L(a.col)));
+      let rank = 0;
       res.tree.forEach(n => {
         const txt = x => ({ raw: x, text: x });
         const dimCells = n.other ? [txt(n.label)].concat(res.dims.slice(1).map(() => txt(''))) : n.vals.map(txt);
         const at = a => n.other ? txt('') : (sp.attrNum(a) ? { raw: attrVal(n.rows, a.col), text: sp.attrText(n, a), num: true, fmt: a.fmt && a.fmt !== 'auto' ? a.fmt : 'int' } : txt(sp.attrText(n, a)));
-        out.push({ kind: 'row', cells: sp.before.map(at).concat(dimCells, sp.middle.map(at), cellsOf(n, false), sp.after.map(at)) });
+        out.push({ kind: 'row', cells: sp.before.map(at).concat(dimCells, sp.middle.map(at), cellsOf(n, false), X ? X.exportCells(n, n.other ? -1 : rank++) : [], sp.after.map(at)) });
       });
       if (sp.totalRow !== 'none') {
         const lead = sp.before.length + res.dims.length + sp.middle.length;
-        const cells = [{ raw: 'Total', text: 'Total' }].concat(Array.from({ length: lead - 1 }, () => ({ raw: '', text: '' })), cellsOf({ cells: res.total }, true), sp.after.map(() => ({ raw: '', text: '' })));
+        const cells = [{ raw: 'Total', text: 'Total' }].concat(Array.from({ length: lead - 1 }, () => ({ raw: '', text: '' })), cellsOf({ cells: res.total }, true), X && X.n ? [{ raw: '', text: '' }, { raw: '', text: '' }] : [], sp.after.map(() => ({ raw: '', text: '' })));
         out.push({ kind: 'total', cells });
       }
     } else {
@@ -1480,7 +1501,7 @@
       (v.filters || []).forEach(f => add(f.col)); (v.columns || []).forEach(c => add(c.col)); add(v.groupBy);
       (v.pivot.rows || []).forEach(add); add(v.pivot.colDim); (v.pivot.measures || []).forEach(m => add(m.col));
       (v.kpis || []).forEach(k => add(k.col)); (v.viewerFilters || []).forEach(add);
-      if (v.type === 'charts' && v.charts) [v.charts.amount, v.charts.aging, v.charts.customerName].forEach(add);
+      if ((v.type === 'charts' || v.type === 'compare') && v.charts) [v.charts.amount, v.charts.aging, v.charts.customerName].forEach(add);
     });
     t.calcColumns.forEach(c => { if (c.col) used.add(c.source + '\u0001' + c.col); });
     // filtro na entrada: aplica antes de mostrar o resumo e de gravar
@@ -1736,6 +1757,7 @@
       case 'copy': if (v) copyForEmail(t, v); break;
       case 'qf-clear': if (v) { (S.ui.qf[v.id] || {})[el.dataset.col] = []; refreshView(t, v, true); } break;
       default:
+        if (window.Cmp && window.Cmp.click(act, el, e)) break;
         if (window.Charts && window.Charts.click(act, el, e)) break;
         if (window.Hist && window.Hist.click(act, el, e)) break;
         if (window.Notify && window.Notify.click(act, el, e)) break;

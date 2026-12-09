@@ -4,7 +4,7 @@ window.makeDefaultConfig = function () {
   const S = window.DEFAULT_SCHEMA;
   const id = () => Math.random().toString(36).slice(2, 9);
   return {
-    schemaVersion: 11,
+    schemaVersion: 12,
     settings: { locale: 'en-US' },
     lists: window.makeDefaultLists(),
     trackers: [
@@ -64,7 +64,7 @@ window.makeCaraDef = function () {
 window.EBS_OWNER_CALC = { id: 'owner', label: 'Account owner', source: 'Sheet1', type: 'lookup', col: 'IC01', list: 'owners', listKey: 'IC01', ret: 'Account owner', fallbackText: '' };
 window.makeEbsView = function () {
   return {
-    id: Math.random().toString(36).slice(2, 9), name: 'Open tickets', type: 'pivot', source: 'Sheet1', published: true, countLabel: 'Open tickets',
+    id: Math.random().toString(36).slice(2, 9), name: 'Open tickets', type: 'pivot', source: 'Sheet1', published: true, countLabel: 'Open tickets', changes: { key: 'Reference' },
     description: 'Every ticket on hold, with who opened it, the account owner and comments.',
     filters: [], filterMode: 'all',
     pivot: {
@@ -93,6 +93,15 @@ window.makeArCharts = function () {
   return {
     id: Math.random().toString(36).slice(2, 9), name: 'Charts', type: 'charts', source: 'Sheet1', published: true,
     description: 'Where the open balance sits: by aging and by customer, and how it has moved.',
+    filters: [], filterMode: 'all', kpis: [], viewerFilters: ['c:owner', 'Region'],
+    charts: { amount: 'Dollar Value', aging: 'Aging', agingOrder: window.AR_AGING_ORDER, customer: 'c:cust', customerName: 'Customer Name', owner: 'c:owner', fmt: 'usda', overdue: window.AR_OVERDUE.join(', ') }
+  };
+};
+/* Aba de comparação do Weekly AR AME (report atual contra outro mês). */
+window.makeArCompare = function () {
+  return {
+    id: Math.random().toString(36).slice(2, 9), name: 'Compare', type: 'compare', source: 'Sheet1', published: true,
+    description: 'This report against an earlier one: what went up, what went down and by how much.',
     filters: [], filterMode: 'all', kpis: [], viewerFilters: ['c:owner', 'Region'],
     charts: { amount: 'Dollar Value', aging: 'Aging', agingOrder: window.AR_AGING_ORDER, customer: 'c:cust', customerName: 'Customer Name', owner: 'c:owner', fmt: 'usda', overdue: window.AR_OVERDUE.join(', ') }
   };
@@ -129,13 +138,14 @@ window.makeArViews = function () {
         attrs: [{ col: 'c:owner', label: 'OTC name', pos: 'after' }],
         colDim: 'Aging', colOrder: window.AR_AGING_ORDER,
         measures: [{ agg: 'sum', col: 'Dollar Value', label: 'Open balance', fmt: 'usda' }],
-        totalLabel: 'Grand Total', totalRow: 'grand', sortBy: 'm0', sortDir: 'desc', topN: 20, topOther: false, heat: false,
+        totalLabel: 'Grand Total', totalRow: 'grand', sortBy: 'm0', sortDir: 'desc', topN: 20, topOther: false, heat: false, delta: true,
         cond: [],
         detail: ['Customer Name', 'Transaction Number', 'Transaction Type', 'Transaction Date', 'Due Date', 'Days Late', 'Aging', 'Dollar Value']
       },
       kpis: [],
       viewerFilters: []
     },
-    window.makeArCharts()
+    window.makeArCharts(),
+    window.makeArCompare()
   ];
 };

@@ -55,7 +55,10 @@
         out.push({ id: v.id + '|r', view: v.name, label: 'Rows', value: rows.length, fmt: 'int' });
       }
     });
-    return out.slice(0, 16);
+    const res = out.slice(0, 16);
+    const cs = window.Cmp && window.Cmp.custSummary ? window.Cmp.custSummary(t) : null; // saldo por cliente, para a evolução na ficha do cliente
+    if (cs) res.push(cs);
+    return res;
   }
 
   /** Calcula o resumo de um conjunto de dados sem trocar o que está na tela. */
@@ -272,7 +275,7 @@
 
   function metricsOf(list) {
     const seen = new Map();
-    list.forEach(e => (e.summary || []).forEach(m => { seen.set(m.id, m); })); // o rótulo mais recente vale
+    list.forEach(e => (e.summary || []).forEach(m => { if (typeof m.value === 'number') seen.set(m.id, m); })); // o rótulo mais recente vale
     return [...seen.values()];
   }
 

@@ -796,3 +796,82 @@ body.lv-resizing { user-select: none; }
 .xp-cond { display: grid; gap: 6px; min-width: 240px; }
 .xp-cond select, .xp-cond input { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 3px; background: var(--panel); color: var(--ink); }
 .xp-cond input[hidden] { display: none; }
+
+/* ================= comparações e ficha do cliente ================= */
+.badge-new, .badge-left { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; padding: 1px 6px; border-radius: 3px; vertical-align: 1px; white-space: nowrap; }
+.badge-new { background: var(--blue-bg); color: var(--blue); }
+.badge-left { background: var(--gray-bg); color: var(--ink-2); }
+.vb-chg[hidden] { display: none; }
+.chg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; padding: 10px 14px; border: 1px solid var(--rule); border-left: 4px solid var(--c-main, #257de0); font-size: 13.5px; }
+.chg-l { color: var(--ink-2); }
+.chg-sel { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.chg-sel select, .cp-pick select { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--rule); border-radius: 3px; background: var(--panel); color: var(--ink); }
+.chg-it { display: inline-flex; align-items: center; gap: 6px; }
+.chg-it b { font-variant-numeric: tabular-nums; }
+.dl-h small { display: block; font-weight: 400; font-size: 11px; opacity: .8; }
+td.dl { white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.dl.up, .cp-root .up, .cc-chg.up { color: var(--red); }
+td.dl.down, .cp-root .down, .cc-chg.down { color: var(--green); }
+td.dl.wait { color: var(--ink-2); }
+td.rk { font-weight: 700; }
+td.rk.up-rk { color: var(--red); } td.rk.down-rk { color: var(--green); }
+.cust-l { all: unset; cursor: pointer; border-bottom: 1px dotted currentColor; }
+.cust-l:hover { color: var(--c-main, #257de0); }
+.cust-l:focus-visible { outline: 2px solid var(--c-main, #257de0); outline-offset: 2px; }
+.cp-root { display: grid; gap: 16px; }
+.cp-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.cp-pick label { display: grid; gap: 3px; font-size: 12px; color: var(--ink-2); }
+.cp-vs { font-size: 13px; color: var(--ink-2); padding-bottom: 7px; }
+.cp-tiles { grid-template-columns: 1.3fr 1fr 1fr; }
+.cp-tiles .ch-t em.up { color: var(--red); } .cp-tiles .ch-t em.down { color: var(--green); }
+.cp-col { display: grid; gap: 16px; align-content: start; }
+.cp-tbl td, .cp-tbl th { padding: 8px 10px; }
+.cp-tbl small { margin-left: 4px; opacity: .8; font-size: 11px; }
+.cp-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; vertical-align: -1px; }
+.cp-barh { width: 34%; }
+.cp-bar { position: relative; height: 12px; background: linear-gradient(var(--rule), var(--rule)) center / 1px 100% no-repeat; }
+.cp-bar i { position: absolute; top: 1px; bottom: 1px; border-radius: 2px; }
+.cp-bar i.up { background: var(--red); } .cp-bar i.down { background: var(--green); }
+.cp-mv { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: mv; }
+.cp-mv li { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "n d" "b b" "f f"; gap: 3px 10px; font-size: 13.5px; }
+.cp-mv li > .cust-l { grid-area: n; justify-self: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.cp-mv li > .badge-new, .cp-mv li > .badge-left { grid-area: n; justify-self: end; margin-right: 4px; }
+.cp-mv-d { grid-area: d; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-mv-bar { grid-area: b; height: 6px; background: var(--rule-2); border-radius: 3px; overflow: hidden; }
+.cp-mv-bar i { display: block; height: 100%; border-radius: 3px; }
+.cp-mv-bar i.up { background: var(--red); } .cp-mv-bar i.down { background: var(--green); }
+.cp-mv-ft { grid-area: f; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.cp-sort { all: unset; cursor: pointer; }
+.cp-q input { min-width: 220px; }
+/* ficha do cliente */
+.cc-pane { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; width: min(480px, 100vw); background: var(--panel); border-left: 2px solid var(--ink); box-shadow: -18px 0 40px rgb(0 0 0 / .18); overflow: auto; padding: 22px 24px 28px; display: grid; gap: 18px; align-content: start; transform: translateX(105%); transition: transform .22s ease; }
+.cc-pane.open { transform: none; }
+@media (prefers-reduced-motion: reduce) { .cc-pane { transition: none; } }
+.cc-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.cc-head h2 { margin: 2px 0 4px; font-family: var(--f-disp); font-size: 24px; line-height: 1.15; }
+.cc-head p { margin: 0; font-size: 13px; color: var(--ink-2); }
+.cc-kicker { font-size: 12.5px; color: var(--ink-2); }
+.cc-head .x { all: unset; cursor: pointer; font-size: 26px; line-height: 1; padding: 0 4px; color: var(--ink-2); }
+.cc-head .x:hover, .cc-head .x:focus-visible { color: var(--ink); }
+.cc-tiles { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--ink); }
+.cc-tiles div { padding: 10px 12px; display: grid; gap: 2px; border-left: 1px solid var(--rule-2); }
+.cc-tiles div:first-child { border-left: 0; background: var(--inv); color: var(--on-inv); }
+.cc-tiles span { font-size: 12px; color: var(--ink-2); }
+.cc-tiles div:first-child span { color: #c3cbd2; }
+.cc-tiles b { font-family: var(--f-disp); font-size: 17px; font-variant-numeric: tabular-nums; }
+.cc-tiles b.neg, .cc-ag b.neg { color: var(--red); }
+.cc-sec h3 { margin: 0 0 8px; font-size: 14px; }
+.cc-ag { display: grid; grid-template-columns: 96px 1fr auto; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+.cc-agb { height: 10px; background: var(--rule-2); border-radius: 3px; overflow: hidden; }
+.cc-agb i { display: block; height: 100%; border-radius: 3px; }
+.cc-ag b { font-variant-numeric: tabular-nums; min-width: 96px; text-align: right; }
+.cc-spark { width: 100%; height: auto; display: block; }
+.cc-spark path { fill: none; stroke: var(--c-main, #257de0); stroke-width: 2; }
+.cc-spark circle { fill: var(--c-main, #257de0); }
+.cc-spark text { font-size: 10.5px; fill: var(--ink-2); font-family: var(--f-ui); }
+.cc-chg { margin: 6px 0 0; font-size: 13px; font-weight: 600; }
+.cc-none { margin: 0; font-size: 13px; color: var(--ink-2); }
+.cc-tbl { font-size: 12.5px; }
+.cc-tbl td, .cc-tbl th { padding: 6px 8px; }
+.cp-tbl tfoot td, .cc-tbl tfoot td { position: static; }
+.cc-scroll { overflow-x: auto; }

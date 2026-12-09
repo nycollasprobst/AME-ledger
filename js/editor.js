@@ -150,7 +150,7 @@
     </div>`;
   }
   function edDetail(t, v) {
-    if (v.type === 'charts') return edCharts(t, v);
+    if (v.type === 'charts' || v.type === 'compare') return edCharts(t, v);
     const cols = A.columnsOf(t, v.source), meta = new Map(cols.map(c => [c.key, c]));
     const srcs = A.sourcesOf(t);
     let h = `<div class="ed" data-obj="view">
@@ -238,7 +238,7 @@
     return L(x.key);
   }
   function edExcel(t, v) {
-    if (v.type === 'charts') return edCharts(t, v);
+    if (v.type === 'charts' || v.type === 'compare') return edCharts(t, v);
     const cols = A.columnsOf(t, v.source), meta = new Map(cols.map(c => [c.key, c]));
     const used = usedKeys(v);
     const badge = c => c.type === 'number' ? '123' : c.type === 'date' ? 'data' : 'abc';
@@ -848,7 +848,7 @@
     return `<button class="nav-hide" data-act="nav-min" title="Recolher o menu para ganhar espaço">‹ Recolher menu</button>
       <div class="nav-sec"><h3>Tabelas</h3>
         <ol class="nav-list">${t.views.map((v, i) => `<li class="${on('view', v.id)}">
-          <button class="nl" data-act="ed" data-kind="view" data-id="${esc(v.id)}"><span class="nl-t">${esc(v.name || 'Sem nome')}</span><span class="nl-m">${v.type === 'pivot' ? 'Resumo' : v.type === 'charts' ? 'Gráficos' : 'Lista'}${v.published ? '' : '<span class="tag">Rascunho</span>'}</span></button>
+          <button class="nl" data-act="ed" data-kind="view" data-id="${esc(v.id)}"><span class="nl-t">${esc(v.name || 'Sem nome')}</span><span class="nl-m">${v.type === 'pivot' ? 'Resumo' : v.type === 'charts' ? 'Gráficos' : v.type === 'compare' ? 'Comparação' : 'Lista'}${v.published ? '' : '<span class="tag">Rascunho</span>'}</span></button>
           <span class="mvb"><button class="ic" data-act="mv-view" data-i="${i}" data-d="-1" aria-label="Subir">↑</button><button class="ic" data-act="mv-view" data-i="${i}" data-d="1" aria-label="Descer">↓</button></span></li>`).join('')}
         </ol><button class="btn ghost sm" data-act="new-view">Nova tabela</button></div>
       <div class="nav-sec"><h3>Dados</h3>
@@ -893,7 +893,7 @@
       if (!v) return '';
       const d = S.data[t.id];
       const note = !d ? 'Carregando dados…' : !(d.sources || []).length ? 'Sem dados ainda: a tabela aparece vazia até o primeiro envio.' : v.published ? 'É assim que o leitor vê esta tabela.' : 'Rascunho: os leitores ainda não veem esta tabela.';
-      const tip = v.type === 'charts' ? '' : '<p class="pv-tip"><b>Edite direto na tabela:</b> dois cliques no título renomeia a coluna; botão direito abre formato, ordem, destaques e mais; arraste o título para mudar a ordem; puxe a borda do título para mudar a largura.</p>';
+      const tip = v.type === 'charts' || v.type === 'compare' ? '' : '<p class="pv-tip"><b>Edite direto na tabela:</b> dois cliques no título renomeia a coluna; botão direito abre formato, ordem, destaques e mais; arraste o título para mudar a ordem; puxe a borda do título para mudar a largura.</p>';
       return `<div class="pv-head"><h3>Prévia</h3><span>${esc(note)}</span></div>${tip}${A.viewShell(t, v, true)}`;
     }
     if (k === 'calc') { const c = objFor('calc', t); return c ? `<div class="pv-head"><h3>Dados com a coluna calculada</h3><span>${esc(c.source)}</span></div>${rawPreview(t, c.source, 'c:' + c.id)}` : ''; }

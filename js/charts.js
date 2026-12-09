@@ -552,7 +552,7 @@
       s.ages = k === 'all' ? null : k === 'due' ? D.order.filter(a => !/not yet/i.test(a)) : D.order.filter(a => list(D.c.overdue).includes(a));
       paint(t, v, box); return true;
     }
-    if (act === 'ch-cust') { drillCustomer(t, v, el.dataset.k); return true; }
+    if (act === 'ch-cust') { if (window.Cmp) window.Cmp.card(t.id, el.dataset.k); else drillCustomer(t, v, el.dataset.k); return true; }
     if (act === 'ch-snap') { if (window.Hist && window.Hist.open) window.Hist.open(t, el.dataset.id); return true; }
     return true;
   }
