@@ -897,9 +897,12 @@
       ${sec('Adicionar pessoa', `<p class="hint">A pessoa entra com este e-mail e um código de uso único. Só endereços ${esc(dom)} podem ser adicionados. Vale na hora.</p>
         <form class="crow" id="acc-form"><input type="email" id="acc-email" placeholder="name${ACC.domains && ACC.domains[0] ? '@' + esc(ACC.domains[0]) : ''}" aria-label="E-mail a adicionar"><button class="btn primary"${accBusy ? ' disabled' : ''}>Adicionar</button></form>`)}
       ${sec('Podem entrar', `
-        ${(ACC.admins || []).map(e => `<div class="acc-row"><span>${esc(e)}</span><span class="tag">Admin, definido no Apps Script</span></div>`).join('')}
-        ${(ACC.emails || []).map(e => `<div class="acc-row"><span>${esc(e)}</span><button class="btn ghost sm danger" data-act="acc-del" data-email="${esc(e)}"${accBusy ? ' disabled' : ''}>Remover acesso</button></div>`).join('') || '<p class="hint">Ninguém adicionado ainda.</p>'}`,
-        'Quem é removido fica bloqueado na hora, mesmo se estiver logado.')}
+        <div class="acc-head"><span>E-mail</span><span>Pode usar o modo Developer</span><span></span></div>
+        ${(ACC.admins || []).map(e => `<div class="acc-row"><span>${esc(e)}</span><span class="tag ok">Sim, admin (definido no Apps Script)</span><span></span></div>`).join('')}
+        ${(ACC.emails || []).map(e => { const on = (ACC.devs || []).includes(e); return `<div class="acc-row"><span>${esc(e)}</span>
+            <label class="acc-dev"><input type="checkbox" data-act="acc-dev" data-email="${esc(e)}"${on ? ' checked' : ''}${accBusy ? ' disabled' : ''}><span>${on ? 'Desenvolvedor' : 'Só leitura'}</span></label>
+            <button class="btn ghost sm danger" data-act="acc-del" data-email="${esc(e)}"${accBusy ? ' disabled' : ''}>Remover acesso</button></div>`; }).join('') || '<p class="hint">Ninguém adicionado ainda.</p>'}`,
+        'Quem é desenvolvedor vê o botão Developer no topo e pode mudar as tabelas e enviar arquivos (com a senha de desenvolvedor). Quem é só leitura vê apenas os reports, sem o botão. Quem é removido fica bloqueado na hora, mesmo se estiver logado.')}
       <section class="es">${accessPreview()}</section>
     </div>`;
   }
@@ -912,9 +915,9 @@
         ${ss.map(x => `<tr><td>${esc(x.email)}</td><td>${esc(f(x.since))}</td><td>${esc(f(x.until))}</td><td class="num"><button class="btn ghost sm" data-act="acc-revoke" data-email="${esc(x.email)}">Desconectar de todos os lugares</button></td></tr>`).join('')}
       </tbody></table></div>` : '<div class="state small"><p>Ninguém logado.</p></div>'}`;
   }
-  async function accSave(emails, msg) {
+  async function accSave(emails, msg, devs) {
     accBusy = true; render(A.T());
-    try { ACC = await A.A.saveAccess(emails); A.toast(msg); }
+    try { ACC = await A.A.saveAccess(emails, devs || ACC.devs || []); A.toast(msg); }
     catch (e) { A.toast('Não consegui salvar: ' + e.message, true); }
     accBusy = false; render(A.T());
   }
@@ -930,8 +933,9 @@
     const list = (ACC.emails || []).concat([v]);
     const isAdmin = (ACC.admins || []).map(x => x.toLowerCase()).includes(me);
     // ao criar a lista, inclui você mesmo, senão você perderia o acesso na hora
-    if (me && !isAdmin && !list.includes(me)) list.unshift(me);
-    accSave(list, v + ' já pode entrar.' + (list.length === 2 && list[0] === me && v !== me ? ' Você também foi incluído, para não perder o acesso.' : ''));
+    let devs = (ACC.devs || []).slice();
+    if (me && !isAdmin && !list.includes(me)) { list.unshift(me); if (!devs.includes(me)) devs.push(me); } // você continua desenvolvedor
+    accSave(list, v + ' já pode entrar.' + (list.length === 2 && list[0] === me && v !== me ? ' Você também foi incluído, como desenvolvedor, para não perder o acesso.' : ''), devs);
   });
 
   // ================= administração =================
@@ -1113,7 +1117,7 @@
   }
 
   // ----- saúde do sistema -----
-  const GS_EXPECTED = '2026-12-09';
+  const GS_EXPECTED = '2026-12-09b';
   let HEALTH = null, healthBusy = false;
   async function loadHealth(force) {
     if ((HEALTH && !force) || healthBusy) return;
@@ -1600,6 +1604,14 @@
         t.suppFiles.splice(t.suppFiles.indexOf(f), 1); S.edit = { kind: 'file', id: null }; render(t); A.dirty(); break;
       }
       case 'acc-reload': ACC = null; render(t); break;
+      case 'acc-dev': {
+        const em = el.dataset.email, on = el.checked, me = String(A.A.email || '').toLowerCase();
+        const isAdmin = (ACC.admins || []).map(x => x.toLowerCase()).includes(me);
+        if (!on && em === me && !isAdmin && !(await A.confirmDlg('Tirar o seu próprio acesso de desenvolvedor? Você deixa de ver o modo Developer assim que sair desta página.', 'Tirar meu acesso', true))) { el.checked = true; return; }
+        const devs = (ACC.devs || []).filter(x => x !== em).concat(on ? [em] : []);
+        accSave(ACC.emails || [], on ? em + ' agora é desenvolvedor.' : em + ' agora é só leitura.', devs);
+        break;
+      }
       case 'acc-del': {
         const em = el.dataset.email;
         const me = String(A.A.email || '').toLowerCase();

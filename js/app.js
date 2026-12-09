@@ -406,6 +406,8 @@
       const r = await A.loadConfig();
       S.cfg = normConfig(r.config || window.makeDefaultConfig());
       S.ver = r.version || 0;
+      // só quem está cadastrado como desenvolvedor vê o modo Developer (Apps Script antigo não manda o campo: libera)
+      S.isDev = A.isLocal || r.dev !== false;
       const DEMO = (window.APP_CONFIG || {}).DEMO_DATA;
       if (A.isLocal && DEMO && !S.cfg.lists.owners.rows.length) {
         try { const dj = await (await fetch(DEMO)).json(); if (dj._lists) Object.assign(S.cfg.lists, dj._lists); } catch (e) { /* sem lista de exemplo */ }
@@ -417,14 +419,15 @@
       $('#main').innerHTML = `<div class="state"><h2>Could not reach the Apps Script</h2><p>${esc(e.message)}. Check the URL in <code>js/config.js</code> and that the deployment is set to "Anyone".</p><button class="btn primary" data-act="reload">Try again</button></div>`;
       return;
     }
-    if (A.devKey) {
+    if (A.devKey && S.isDev) {
       try { await A.checkKey(A.devKey); S.devOk = true; } catch (e) { A.setDevKey(''); }
     }
+    if (!S.isDev) { S.devOk = false; S.mode = 'view'; A.setDevKey(''); }
     if (A.isLocal) S.devOk = true;
     const h = location.hash.replace('#', '');
     const saved = A.LS.get('razao.tracker');
     S.tid = T(h) ? h : T(saved) ? saved : trackers()[0].id;
-    if (A.LS.get('razao.mode') === 'dev' && S.devOk) S.mode = 'dev';
+    if (A.LS.get('razao.mode') === 'dev' && S.devOk && S.isDev) S.mode = 'dev';
     render();
   }
 
@@ -576,7 +579,7 @@
           ${A.email && !A.isLocal ? `<span class="who" title="Signed in as ${esc(A.email)}">${esc(A.email)}</span><button class="link inv" data-act="signout">Sign out</button>` : ''}
           <button class="qs-b" data-act="qs" title="Search customers, tickets and tabs (Ctrl+K)"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
           ${themeBtn()}
-          <div class="mode" role="group" aria-label="Mode">
+          <div class="mode" id="mode-sw" role="group" aria-label="Mode" hidden>
             <button data-act="mode" data-m="view">Reader</button>
             <button data-act="mode" data-m="dev">Developer</button>
           </div>
@@ -629,6 +632,7 @@
   }
   function renderTabs() {
     paintFavicon();
+    const ms = $('#mode-sw'); if (ms) ms.hidden = !(S.ready && S.isDev);
     const el = $('#trk'); if (!el) return;
     const cur = trackers().find(x => x.id === S.tid);
     if (cur && !S.snap[cur.id]) markSeen(cur);
@@ -1935,10 +1939,11 @@
       e.preventDefault();
       const k = $('#dk').value.trim();
       try { await A.checkKey(k); A.setDevKey(k); S.devOk = true; closeModal(); setMode('dev'); if (window.Hist) trackers().forEach(x => { if (S.data[x.id]) window.Hist.ensureCurrent(x); }); }
-      catch (x) { const el = $('#dk-err'); el.hidden = false; el.textContent = x.message === 'dev_key' ? 'Senha incorreta.' : 'Erro: ' + x.message; }
+      catch (x) { const el = $('#dk-err'); el.hidden = false; el.textContent = x.message === 'dev_key' ? 'Senha incorreta.' : x.message === 'not_dev' ? 'Seu e-mail não está cadastrado como desenvolvedor.' : 'Erro: ' + x.message; }
     };
   }
   function setMode(m) {
+    if (m === 'dev' && !S.isDev) return;
     if (m === 'dev' && !S.devOk) return askDevKey();
     if (m === 'dev' && window.Hist) window.Hist.restoreAll();
     S.mode = m; A.LS.set('razao.mode', m); render();

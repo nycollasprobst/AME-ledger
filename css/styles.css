@@ -1320,3 +1320,9 @@ body[data-auth=out] .qs-b { display: none; }
 .hr-sw { flex: none; padding: 3px 8px; border-radius: 3px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .hr-s .ic { margin-left: auto; }
 @media (max-width: 1200px) { .kc-g { grid-template-columns: 1fr; } }
+.mode[hidden] { display: none !important; }
+.acc-head, .ed.adm .acc-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.acc-head { padding: 4px 0 6px; border-bottom: 1px solid var(--rule); font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.acc-dev { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; cursor: pointer; }
+.acc-dev input { width: 16px; height: 16px; accent-color: #2f7de1; }
+.acc-dev input:checked + span { font-weight: 600; }
