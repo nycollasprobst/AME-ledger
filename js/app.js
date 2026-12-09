@@ -144,7 +144,7 @@
       c.schemaVersion = 13;
     }
     if ((c.schemaVersion || 1) < 14) {
-      // All AME accounts: à direita do total, uma linha para cada período acima de 90 dias (no lugar de Over 90 e Accounts)
+      // (desfeito na versão 16) All AME accounts com uma linha para cada período acima de 90 dias
       const ar = (c.trackers || []).find(t => t.id === 'ar');
       (ar ? ar.views : []).forEach(v => {
         const k = v.kpis || [];
@@ -162,6 +162,20 @@
         if (v.type === 'pivot' && v.pivot && v.pivot.topN > 0 && !(v.kpis || []).length && /top/i.test(v.name || '')) v.kpis = window.makeTopKpis();
       });
       c.schemaVersion = 15;
+    }
+    if ((c.schemaVersion || 1) < 16) {
+      // All AME accounts volta a ter Over 90 days e Accounts ao lado do total (a troca pelos três períodos foi engano)
+      const ar = (c.trackers || []).find(t => t.id === 'ar');
+      (ar ? ar.views : []).forEach(v => {
+        const k = v.kpis || [];
+        if (k.length === 4 && !k.some(x => x.scope === 'shown') && window.AR_OVERDUE.every((a, i) => k[i + 1].label === a)) {
+          const col = k[1].col || k[0].col || 'Dollar Value', fmt = k[1].fmt || 'usda';
+          v.kpis = [k[0],
+            { label: 'Over 90 days', agg: 'sum', col, fmt, filter: { col: 'Aging', op: 'in', v: window.AR_OVERDUE.slice() } },
+            { label: 'Accounts', agg: 'distinct', col: 'Customer Number', fmt: 'int' }];
+        }
+      });
+      c.schemaVersion = 16;
     }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
