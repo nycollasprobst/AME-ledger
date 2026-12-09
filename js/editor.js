@@ -1060,7 +1060,7 @@
   }
 
   // ----- saúde do sistema -----
-  const GS_EXPECTED = '2026-12-08';
+  const GS_EXPECTED = '2026-12-09';
   let HEALTH = null, healthBusy = false;
   async function loadHealth(force) {
     if ((HEALTH && !force) || healthBusy) return;

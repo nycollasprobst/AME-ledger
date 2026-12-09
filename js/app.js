@@ -447,6 +447,7 @@
   }
 
   let loginInfo = null, resendAt = 0, resendTimer = null;
+  let stopJunk = null;
   function renderLogin(step, email, err) {
     S.ready = false;
     renderShell();
@@ -481,7 +482,8 @@
               <button class="btn primary">Sign in</button>
             </form>
             <p class="lg-alt"><button class="link" id="lg-resend" type="button"></button><button class="link" id="lg-back" type="button">Use a different e-mail</button></p>
-            <p class="hint" id="lg-help">The e-mail comes from “AME Ledger”. Not in your inbox after a minute? Check the junk or quarantine folder.</p>`
+            <div class="lg-junk" id="lg-help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.01"/></svg><span><b>Didn't get it?</b> Look in <b>Junk Email</b>. The e-mail comes from “AME Ledger” and sign-in codes are sometimes flagged as suspicious; marking it as not junk fixes it for next time.</span></div>
+            <div id="lg-jd">${window.JunkDemo ? window.JunkDemo.html() : ''}</div>`
           : `
             <h2>Sign in</h2>
             <p>Enter your work e-mail and we'll send you a code.</p>
@@ -509,7 +511,9 @@
       catch (e) { renderLogin('email', addr, msg(e)); }
     };
     clearInterval(resendTimer);
+    if (stopJunk) { stopJunk(); stopJunk = null; }
     if (isCode) {
+      if (window.JunkDemo && $('#lg-jd')) stopJunk = window.JunkDemo.start($('#lg-jd'));
       const code = $('#lg-code');
       const submit = async () => {
         const v = code.value.replace(/\D/g, '');

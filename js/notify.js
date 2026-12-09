@@ -4,6 +4,8 @@
    The Apps Script only accepts company addresses as recipients. */
 (function () {
   'use strict';
+  // logo do AME Ledger (PNG 48x48), o mesmo do Code.gs; vai embutido no e-mail como cid:amelogo
+  const LOGO_PNG = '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';
   const A = window.App, E = window.Engine, API = window.API;
   const { S, esc, $ } = A;
 
@@ -43,7 +45,7 @@
     const sender = o.fromName ? esc(o.fromName) : esc(A.A.email || '');
     const card =
       '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:560px;max-width:100%;background:#ffffff;border:1px solid #d5dbe0;border-collapse:collapse;">' +
-        `<tr><td style="background:#000000;padding:18px 30px;${font}font-size:17px;font-weight:700;color:#ffffff;letter-spacing:-0.2px;">AME Ledger</td></tr>` +
+        `<tr><td style="background:#000000;padding:18px 30px;${font}font-size:17px;font-weight:700;color:#ffffff;letter-spacing:-0.2px;"><img src="cid:amelogo" width="22" height="22" alt="" style="display:inline-block;width:22px;height:22px;vertical-align:-5px;border:0;margin-right:10px;">AME Ledger</td></tr>` +
         `<tr><td style="padding:30px 30px 6px;${font}color:#000000;">` +
           `<p style="margin:0 0 4px;font-size:13px;color:#434c54;">${esc(t.cadence || '')}${t.cadence ? ' report' : 'Report'}</p>` +
           `<p style="margin:0 0 10px;font-size:24px;line-height:30px;font-weight:700;">${esc(t.name)} is ready</p>` +
@@ -84,6 +86,9 @@
       o.cc.length ? 'Cc: ' + o.cc.join(', ') : null,
       'Subject: ' + hdr(m.subject),
       'MIME-Version: 1.0',
+      'Content-Type: multipart/related; type="multipart/alternative"; boundary="' + bd + 'r"',
+      '',
+      '--' + bd + 'r',
       'Content-Type: multipart/alternative; boundary="' + bd + '"',
       '',
       '--' + bd,
@@ -97,6 +102,16 @@
       '',
       b64(m.html),
       '--' + bd + '--',
+      '',
+      // logo no cabeçalho do e-mail (imagem embutida, referenciada como cid:amelogo)
+      '--' + bd + 'r',
+      'Content-Type: image/png; name="ame-ledger.png"',
+      'Content-Transfer-Encoding: base64',
+      'Content-ID: <amelogo>',
+      'Content-Disposition: inline; filename="ame-ledger.png"',
+      '',
+      LOGO_PNG.replace(/(.{76})/g, '$1\r\n'),
+      '--' + bd + 'r--',
       ''
     ].filter(x => x !== null).join('\r\n');
     const d = new Date(live(t).meta.uploadedAt), p = n => String(n).padStart(2, '0');
@@ -170,7 +185,7 @@
     const paint = () => {
       const o = read(), m = build(t, o);
       $('#ntf-subject').textContent = m.subject;
-      $('#ntf-frame').srcdoc = m.html;
+      $('#ntf-frame').srcdoc = m.html.split('cid:amelogo').join('data:image/png;base64,' + LOGO_PNG);
     };
     paint();
     let tm = null;
