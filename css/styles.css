@@ -254,7 +254,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); outline: n
 /* ---------- tabelas ---------- */
 .tbl-wrap { overflow: auto; max-height: min(72vh, 900px); border: 1px solid var(--rule); background: var(--panel); }
 table.grid { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }
-.grid th, .grid td { padding: 7px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule-2); white-space: nowrap; }
+.grid th, .grid td { padding: 7px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule-2); white-space: nowrap; }
+.grid td.num, .grid th.num { padding-left: 8px; padding-right: 8px; }
+.grid tr > th:last-child, .grid tr > td:last-child { padding-right: 14px; }
 .grid thead th { position: sticky; top: 0; z-index: 2; background: #000; color: #fff; font-weight: 600; border-bottom: 0; vertical-align: bottom; }
 .grid thead tr + tr th { top: 33px; }
 .grid thead th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; }
@@ -308,7 +310,7 @@ td.note.err { box-shadow: inset 2px 0 0 var(--red); }
 .pivot td.nil { color: var(--rule); }
 .pivot.flat td { white-space: nowrap; }
 /* colunas de texto do resumo ocupam só o necessário; as de valores ficam com o espaço que sobra */
-.pivot.flat td.txt { width: 1%; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.pivot.flat td.txt { width: 1%; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
 .pivot.flat td.note { width: auto; min-width: 200px; max-width: 360px; }
 .pivot td.tone-yellow .drill, .pivot td.tone-red .drill { font-weight: 700; }
 .grid tfoot td.t-l { font-weight: 700; }
@@ -432,7 +434,7 @@ td.note.err { box-shadow: inset 2px 0 0 var(--red); }
 .grid td.focus { background: var(--red-bg); font-weight: 600; }
 
 /* filtros por coluna (como no Excel) */
-.th-in { display: flex; align-items: flex-end; gap: 8px; }
+.th-in { display: flex; align-items: flex-end; gap: 6px; }
 th.num .th-in { justify-content: center; }
 .th-in > span, .th-in > button[data-act=sort] { flex: 0 1 auto; }
 .grid thead th .hf-btn { all: unset; flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid #5d666e; border-radius: 3px; cursor: pointer; opacity: .75; }
