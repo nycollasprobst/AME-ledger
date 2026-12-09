@@ -222,7 +222,7 @@
   const cfgOf = v => Object.assign({ amount: 'Dollar Value', aging: 'Aging', agingOrder: window.AR_AGING_ORDER || '', customer: 'c:cust', customerName: 'Customer Name', owner: 'c:owner', fmt: 'usda', overdue: (window.AR_OVERDUE || []).join(', ') }, v.charts || {});
   const list = s => (Array.isArray(s) ? s : String(s || '').split(',')).map(x => String(x).trim()).filter(Boolean);
   const notDue = a => /not yet|current|a vencer/i.test(a || '');
-  const cst = v => (S.ui.cp[v.id] = S.ui.cp[v.id] || { a: 'live', bm: '', b: '', ages: null, sort: 'd', dir: 'desc', q: '', all: false });
+  const cst = v => (S.ui.cp[v.id] = S.ui.cp[v.id] || { a: 'live', bm: '', b: '', x: [], ages: null, sort: 'd', dir: 'desc', q: '', all: false });
   const money = (x, f) => A.fv(x, f, 'number');
   const pct = x => new Intl.NumberFormat(A.locale(), { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(isFinite(x) ? x : 0);
   function ageFill(order, a) {
@@ -241,6 +241,13 @@
     if (!e && s.bm) e = es.find(x => mKey(dateOf(x)) === s.bm);
     if (!e) e = firstOfMonthBefore(t, at);
     return e;
+  }
+  /** Report de um mês a mais na comparação: o escolhido, ou o primeiro daquele mês. */
+  function pickX(t, x, at) {
+    const es = before(t, at);
+    let e = x.b ? es.find(q => q.id === x.b) : null;
+    if (!e && x.bm) e = es.filter(q => mKey(dateOf(q)) === x.bm).sort((p, q) => dateOf(p) - dateOf(q))[0];
+    return e || null;
   }
   function agg(rows, c, order, sel) {
     const byAge = new Map(order.map(a => [a, 0])), cust = new Map();
@@ -274,15 +281,33 @@
     if (!eB) { root.innerHTML = head('') + `<p class="ch-empty">There is no earlier report in the history to compare with yet. Earlier weeks can be added in Developer mode ("this file is from an earlier week").</p>`; return; }
     const bes = before(t, A1.at), months = [...new Set(bes.map(e => mKey(dateOf(e))))].sort().reverse();
     const bm = mKey(dateOf(eB)), inM = bes.filter(e => mKey(dateOf(e)) === bm);
-    const bSel = `<label><span>Month</span><select data-act="cp-bm">${months.map(k => `<option value="${k}"${k === bm ? ' selected' : ''}>${esc(mLabel(k))}</option>`).join('')}</select></label>
+    let bSel = `<label><span>Month</span><select data-act="cp-bm">${months.map(k => `<option value="${k}"${k === bm ? ' selected' : ''}>${esc(mLabel(k))}</option>`).join('')}</select></label>
       <label><span>Report of that month</span><select data-act="cp-b">${inM.map((e, i) => `<option value="${esc(e.id)}"${e.id === eB.id ? ' selected' : ''}>${esc(dLong(dateOf(e)))}${i === 0 ? ' (first of the month)' : ''}</option>`).join('')}</select></label>`;
+    // meses a mais na comparação
+    s.x = s.x || [];
+    const xs = s.x.map(x => pickX(t, x, A1.at)).map((e, i) => ({ e, i })).filter(o => o.e && o.e.id !== eB.id);
+    const xSel = xs.map(({ e, i }) => {
+      const xm = mKey(dateOf(e)), xin = bes.filter(q => mKey(dateOf(q)) === xm);
+      return `<div class="cp-x"><label><span>Also with: month</span><select data-act="cp-xm" data-i="${i}">${months.map(k => `<option value="${k}"${k === xm ? ' selected' : ''}>${esc(mLabel(k))}</option>`).join('')}</select></label>
+        <label><span>Report of that month</span><select data-act="cp-x" data-i="${i}">${xin.map((q, j) => `<option value="${esc(q.id)}"${q.id === e.id ? ' selected' : ''}>${esc(dLong(dateOf(q)))}${j === 0 ? ' (first of the month)' : ''}</option>`).join('')}</select></label>
+        <button class="cp-xdel" data-act="cp-xdel" data-i="${i}" aria-label="Remove ${esc(mLabel(xm))} from the comparison" title="Remove from the comparison">×</button></div>`;
+    }).join('');
+    const usedM = new Set([bm].concat(xs.map(o => mKey(dateOf(o.e)))));
+    const canAdd = s.x.length < 3 && months.some(k => !usedM.has(k));
+    const addBtn = canAdd ? `<button class="cp-add" data-act="cp-xadd"><span aria-hidden="true">+</span> Add a month</button>` : '';
+    bSel += xSel + addBtn;
     const dB = S.snapD[eB.id];
+    const missing = xs.find(o => !S.snapD[o.e.id]);
+    if (dB && missing) { root.innerHTML = head(bSel) + `<div class="state small"><div class="spin"></div><p>Loading the ${esc(dShort(dateOf(missing.e)))} report…</p></div>`; load(t, missing.e.id).then(() => refill(t, v)).catch(e => A.toast('Could not load that report: ' + e.message, true)); return; }
     if (!dB) { root.innerHTML = head(bSel) + `<div class="state small"><div class="spin"></div><p>Loading the ${esc(dShort(dateOf(eB)))} report…</p></div>`; load(t, eB.id).then(() => refill(t, v)).catch(e => A.toast('Could not load that report: ' + e.message, true)); return; }
     // dados
     const rA = rowsFor(t, v, A1.data), rB = rowsFor(t, v, dB);
     const order = list(c.agingOrder); [...rA, ...rB].forEach(r => { const a = r[c.aging] == null ? '' : String(r[c.aging]); if (!order.includes(a)) order.push(a); });
     const sel = s.ages ? s.ages.filter(a => order.includes(a)) : null;
+    const rX = xs.map(o => rowsFor(t, v, S.snapD[o.e.id]));
+    rX.forEach(rr => rr.forEach(r => { const a = r[c.aging] == null ? '' : String(r[c.aging]); if (!order.includes(a)) order.push(a); }));
     const gA = agg(rA, c, order, sel), gB = agg(rB, c, order, sel);
+    const gX = xs.map((o, j) => ({ when: dShort(dateOf(o.e)), at: dateOf(o.e), g: agg(rX[j], c, order, sel) }));
     const shown = sel || order;
     const fmt = c.fmt, dT = gA.total - gB.total, dO = gA.over - gB.over;
     const bWhen = dShort(dateOf(eB)), aWhen = dShort(A1.at);
@@ -296,18 +321,23 @@
       <div class="ch-t hero"><span>Change since ${esc(bWhen)}</span><b>${arrow(dT)} ${esc(money(Math.abs(dT), fmt))}</b><em>${esc(pct(gB.total ? dT / Math.abs(gB.total) : 0))}, from ${esc(money(gB.total, fmt))} to ${esc(money(gA.total, fmt))}</em></div>
       <div class="ch-t"><span>Balance on ${esc(aWhen)}</span><b>${esc(money(gA.total, fmt))}</b><em>${esc(bWhen)}: ${esc(money(gB.total, fmt))}</em></div>
       <div class="ch-t"><span>Over 90 days</span><b>${esc(money(gA.over, fmt))}</b><em class="${dcls(dO)}">${arrow(dO)} ${esc(money(Math.abs(dO), fmt))} (${esc(pct(gB.over ? dO / Math.abs(gB.over) : 0))}) since ${esc(bWhen)}</em></div>
+      ${gX.map(x => { const d = gA.total - x.g.total; return `<div class="ch-t"><span>Change since ${esc(x.when)}</span><b class="${dcls(d)}">${arrow(d)} ${esc(money(Math.abs(d), fmt))}</b><em>${esc(pct(x.g.total ? d / Math.abs(x.g.total) : 0))}, from ${esc(money(x.g.total, fmt))}</em></div>`; }).join('')}
     </div>`;
     // por aging
     const ageRows = shown.map(a => ({ a, b: gB.byAge.get(a) || 0, x: gA.byAge.get(a) || 0 })).map(r => Object.assign(r, { d: r.x - r.b }));
     const maxA = Math.max(1, ...ageRows.map(r => Math.abs(r.d)));
+    const gXo = gX.slice().sort((p, q) => p.at - q.at);
+    // colunas de valores em ordem de data: os meses a mais e a base principal, do mais antigo para o mais recente
+    const baseCols = gXo.map((x, j) => ({ when: x.when, at: x.at, g: x.g, j })).concat([{ when: bWhen, at: dateOf(eB), g: gB, j: -1 }]).sort((p, q) => p.at - q.at);
     const bar = (d, max) => `<div class="cp-bar"><i class="${dcls(d)}" style="${d >= 0 ? 'left:50%' : 'right:50%'};width:${(Math.abs(d) / max * 50).toFixed(2)}%"></i></div>`;
     const agePanel = `<section class="ch-p"><header><div><h3>Change by aging</h3><p class="ch-sub">${esc(bWhen)} against ${esc(aWhen)}. ▲ the balance went up, ▼ it went down.</p></div></header>
-      <table class="grid cp-tbl"><thead><tr><th>Aging</th><th class="num">${esc(bWhen)}</th><th class="num">${esc(aWhen)}</th><th class="num">Change</th><th class="cp-barh"></th></tr></thead>
-      <tbody>${ageRows.map(r => `<tr><td><i class="cp-sw" style="background:${ageFill(order, r.a)}"></i>${esc(r.a || E.EMPTY_LABEL)}</td><td class="num">${esc(money(r.b, fmt))}</td><td class="num">${esc(money(r.x, fmt))}</td><td class="num ${dcls(r.d)}">${arrow(r.d)} ${esc(money(Math.abs(r.d), fmt))}<small>${r.b ? ' ' + esc(pct(r.d / Math.abs(r.b))) : ''}</small></td><td>${bar(r.d, maxA)}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td>Total</td><td class="num">${esc(money(gB.total, fmt))}</td><td class="num">${esc(money(gA.total, fmt))}</td><td class="num ${dcls(dT)}">${arrow(dT)} ${esc(money(Math.abs(dT), fmt))}</td><td></td></tr></tfoot></table></section>`;
+      <div class="tbl-wrap cp-wrap"><table class="grid cp-tbl"><thead><tr><th>Aging</th>${baseCols.map(x => `<th class="num">${esc(x.when)}</th>`).join('')}<th class="num">${esc(aWhen)}</th><th class="num">Change${gX.length ? ' vs ' + esc(bWhen) : ''}</th>${gXo.map(x => `<th class="num">Change vs ${esc(x.when)}</th>`).join('')}<th class="cp-barh"></th></tr></thead>
+      <tbody>${ageRows.map(r => `<tr><td><i class="cp-sw" style="background:${ageFill(order, r.a)}"></i>${esc(r.a || E.EMPTY_LABEL)}</td>${baseCols.map(x => `<td class="num">${esc(money(x.g.byAge.get(r.a) || 0, fmt))}</td>`).join('')}<td class="num">${esc(money(r.x, fmt))}</td><td class="num ${dcls(r.d)}">${arrow(r.d)} ${esc(money(Math.abs(r.d), fmt))}<small>${r.b ? ' ' + esc(pct(r.d / Math.abs(r.b))) : ''}</small></td>${gXo.map(x => { const xb = x.g.byAge.get(r.a) || 0, d = r.x - xb; return `<td class="num ${dcls(d)}">${arrow(d)} ${esc(money(Math.abs(d), fmt))}<small>${xb ? ' ' + esc(pct(d / Math.abs(xb))) : ''}</small></td>`; }).join('')}<td>${bar(r.d, maxA)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total</td>${baseCols.map(x => `<td class="num">${esc(money(x.g.total, fmt))}</td>`).join('')}<td class="num">${esc(money(gA.total, fmt))}</td><td class="num ${dcls(dT)}">${arrow(dT)} ${esc(money(Math.abs(dT), fmt))}</td>${gXo.map(x => { const d = gA.total - x.g.total; return `<td class="num ${dcls(d)}">${arrow(d)} ${esc(money(Math.abs(d), fmt))}</td>`; }).join('')}<td></td></tr></tfoot></table></div></section>`;
     // por cliente
     const keys = new Set([...gA.cust.keys(), ...gB.cust.keys()]);
-    const cs = [...keys].map(k => { const a = gA.cust.get(k), b = gB.cust.get(k); return { key: k, name: (a || b).name, owner: (a || b).owner, x: a ? a.v : 0, b: b ? b.v : 0, isNew: !b, gone: !a }; }).map(r => Object.assign(r, { d: r.x - r.b })).filter(r => Math.abs(r.d) >= 0.005 || r.x || r.b);
+    gX.forEach(x => x.g.cust.forEach((_, k) => keys.add(k)));
+    const cs = [...keys].map(k => { const a = gA.cust.get(k), b = gB.cust.get(k), any = a || b || gX.map(x => x.g.cust.get(k)).find(Boolean); return { key: k, name: any.name, owner: any.owner, x: a ? a.v : 0, b: b ? b.v : 0, xs: gXo.map(x => { const o = x.g.cust.get(k); return o ? o.v : 0; }), isNew: !b, gone: !a }; }).map(r => Object.assign(r, { d: r.x - r.b })).filter(r => Math.abs(r.d) >= 0.005 || r.x || r.b);
     const inc = cs.filter(r => r.d > 0.005).sort((p, q) => q.d - p.d).slice(0, 10), dec = cs.filter(r => r.d < -0.005).sort((p, q) => p.d - q.d).slice(0, 10);
     const maxC = Math.max(1, ...inc.concat(dec).map(r => Math.abs(r.d)));
     const tag = r => r.isNew ? '<span class="badge-new">New</span>' : r.gone ? '<span class="badge-left">Cleared</span>' : '';
@@ -320,14 +350,15 @@
     // tabela completa
     const q = (s.q || '').toLowerCase();
     let all = cs.filter(r => !q || r.name.toLowerCase().includes(q) || r.key.toLowerCase().includes(q));
-    const sk = { name: r => r.name, b: r => r.b, x: r => r.x, d: r => r.d, p: r => r.b ? r.d / Math.abs(r.b) : (r.d ? Infinity : 0) }[s.sort] || (r => r.d);
+    const sk = { name: r => r.name, b: r => r.b, x: r => r.x, d: r => r.d, p: r => r.b ? r.d / Math.abs(r.b) : (r.d ? Infinity : 0) }[s.sort] ||
+      (/^e\d$/.test(s.sort) ? r => r.xs[+s.sort[1]] || 0 : /^f\d$/.test(s.sort) ? r => r.x - (r.xs[+s.sort[1]] || 0) : (r => r.d));
     all.sort((p, qq) => { const a1 = sk(p), b1 = sk(qq); const cmp = typeof a1 === 'string' ? a1.localeCompare(b1) : a1 - b1; return s.dir === 'asc' ? cmp : -cmp; });
     const nAll = all.length; if (!s.all) all = all.slice(0, 50);
     const th = (k, l, cls) => `<th class="${cls || ''}"><button class="cp-sort" data-act="cp-sort" data-k="${k}">${esc(l)}${s.sort === k ? (s.dir === 'asc' ? ' ↑' : ' ↓') : ''}</button></th>`;
     const table = `<section class="ch-p wide"><header><div><h3>All customers</h3><p class="ch-sub">Every customer with a balance in either report. Click a column to sort, a name to open the customer.</p></div>
         <label class="search cp-q"><span class="sr">Search</span><input type="search" data-act="cp-q" placeholder="Search customer" value="${esc(s.q || '')}"></label></header>
-      <div class="tbl-wrap"><table class="grid"><thead><tr>${th('name', 'Customer name')}<th>Customer</th>${th('b', bWhen, 'num')}${th('x', aWhen, 'num')}${th('d', 'Change', 'num')}${th('p', 'Change %', 'num')}</tr></thead>
-      <tbody>${all.map(r => `<tr><td class="txt"><button class="cust-l" data-act="cust" data-t="${esc(t.id)}" data-k="${esc(r.key)}">${esc(r.name)}</button> ${tag(r)}</td><td>${esc(r.key)}</td><td class="num">${esc(money(r.b, fmt))}</td><td class="num">${esc(money(r.x, fmt))}</td><td class="num ${dcls(r.d)}">${arrow(r.d)} ${esc(money(Math.abs(r.d), fmt))}</td><td class="num ${dcls(r.d)}">${r.b ? esc(pct(r.d / Math.abs(r.b))) : r.isNew ? 'New' : ''}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">No customer matches.</td></tr>`}</tbody></table></div>
+      <div class="tbl-wrap"><table class="grid"><thead><tr>${th('name', 'Customer name')}<th>Customer</th>${baseCols.map(x => x.j < 0 ? th('b', bWhen, 'num') : th('e' + x.j, x.when, 'num')).join('')}${th('x', aWhen, 'num')}${th('d', gX.length ? 'Change vs ' + bWhen : 'Change', 'num')}${th('p', 'Change %', 'num')}${gXo.map((x, j) => th('f' + j, 'Change vs ' + x.when, 'num')).join('')}</tr></thead>
+      <tbody>${all.map(r => `<tr><td class="txt"><button class="cust-l" data-act="cust" data-t="${esc(t.id)}" data-k="${esc(r.key)}">${esc(r.name)}</button> ${tag(r)}</td><td>${esc(r.key)}</td>${baseCols.map(x => `<td class="num">${esc(money(x.j < 0 ? r.b : r.xs[x.j], fmt))}</td>`).join('')}<td class="num">${esc(money(r.x, fmt))}</td><td class="num ${dcls(r.d)}">${arrow(r.d)} ${esc(money(Math.abs(r.d), fmt))}</td><td class="num ${dcls(r.d)}">${r.b ? esc(pct(r.d / Math.abs(r.b))) : r.isNew ? 'New' : ''}</td>${r.xs.map(xv => { const d = r.x - xv; return `<td class="num ${dcls(d)}">${arrow(d)} ${esc(money(Math.abs(d), fmt))}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${6 + 2 * gXo.length}" class="empty">No customer matches.</td></tr>`}</tbody></table></div>
       ${nAll > 50 ? `<div class="more"><span>${s.all ? nAll : 50} of ${nAll} customers</span><button class="btn ghost sm" data-act="cp-all">${s.all ? 'Show the first 50' : 'Show all'}</button></div>` : ''}</section>`;
     root.innerHTML = head(bSel) + scope + tiles + `<div class="ch-grid">${agePanel.replace('<section class="ch-p">', '<section class="ch-p wide">')}${movers}${table}</div>`;
   }
@@ -418,6 +449,16 @@
     const s = cst(v);
     if (act === 'cp-sort') { const k = el.dataset.k; if (s.sort === k) s.dir = s.dir === 'asc' ? 'desc' : 'asc'; else { s.sort = k; s.dir = k === 'name' ? 'asc' : 'desc'; } fillCompare(t, v); return true; }
     if (act === 'cp-all') { s.all = !s.all; fillCompare(t, v); return true; }
+    if (act === 'cp-xdel') { s.x.splice(+el.dataset.i, 1); fillCompare(t, v); return true; }
+    if (act === 'cp-xadd') {
+      // sugere o mês anterior ao mais antigo já escolhido
+      const used = $$('.cp-root select[data-act=cp-bm], .cp-root select[data-act=cp-xm]', vb).map(x => x.value);
+      const opts = $$('.cp-root select[data-act=cp-bm] option', vb).map(o => o.value);
+      const oldest = used.slice().sort()[0];
+      const next = opts.filter(k => !used.includes(k)).sort().reverse().find(k => k < oldest) || opts.find(k => !used.includes(k));
+      if (next) { s.x = s.x || []; s.x.push({ bm: next, b: '' }); }
+      fillCompare(t, v); return true;
+    }
     if (act === 'cp-pre') {
       const c = cfgOf(v), order = list(c.agingOrder);
       s.ages = el.dataset.k === 'all' ? null : el.dataset.k === 'due' ? order.filter(a => !notDue(a)) : order.filter(a => list(c.overdue).includes(a));
@@ -434,7 +475,7 @@
   }
   document.addEventListener('change', e => {
     const el = e.target, act = el.dataset && el.dataset.act;
-    if (!['dbase', 'cp-a', 'cp-bm', 'cp-b'].includes(act)) return;
+    if (!['dbase', 'cp-a', 'cp-bm', 'cp-b', 'cp-xm', 'cp-x'].includes(act)) return;
     const t = A.T(), vb = el.closest('.vb'), v = t && vb ? t.views.find(x => x.id === vb.dataset.vid) : null;
     if (!v) return;
     if (act === 'dbase') { S.ui.dbase[t.id] = el.value; A.fillView(t, v); return; }
@@ -442,6 +483,8 @@
     if (act === 'cp-a') { s.a = el.value; s.b = ''; s.bm = ''; }
     if (act === 'cp-bm') { s.bm = el.value; s.b = ''; }
     if (act === 'cp-b') s.b = el.value;
+    if (act === 'cp-xm') s.x[+el.dataset.i] = { bm: el.value, b: '' };
+    if (act === 'cp-x') s.x[+el.dataset.i].b = el.value;
     fillCompare(t, v);
   });
   let qT;

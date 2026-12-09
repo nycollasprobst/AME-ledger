@@ -1326,3 +1326,11 @@ body[data-auth=out] .qs-b { display: none; }
 .acc-dev { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; cursor: pointer; }
 .acc-dev input { width: 16px; height: 16px; accent-color: #2f7de1; }
 .acc-dev input:checked + span { font-weight: 600; }
+
+/* ---------- Compare: meses a mais ---------- */
+.cp-x { display: flex; align-items: flex-end; gap: 10px; padding-left: 14px; border-left: 2px solid var(--rule); }
+.cp-xdel { align-self: flex-end; height: 33px; width: 34px; border: 1px solid var(--rule); border-radius: 4px; background: var(--panel); color: var(--ink-2); font-size: 18px; line-height: 1; cursor: pointer; }
+.cp-xdel:hover { color: var(--red); border-color: var(--red); }
+.cp-add { align-self: flex-end; display: inline-flex; align-items: center; gap: 8px; height: 33px; padding: 0 16px; border: 1.5px dashed var(--ink-2); border-radius: 4px; background: var(--panel); color: var(--ink); font: 600 14px/1 var(--f-ui); cursor: pointer; }
+.cp-add span { font-size: 18px; line-height: 1; }
+.cp-add:hover { border-style: solid; border-color: var(--ink); }
