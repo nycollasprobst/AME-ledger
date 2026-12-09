@@ -51,8 +51,8 @@ code { font-size: 13px; background: var(--panel-2); padding: 1px 5px; border-rad
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: stretch; gap: 28px;
   min-height: 64px; padding: 0 max(2vw, 16px); background: #000; color: #fff;
 }
-.brand { display: flex; align-items: center; gap: 10px; font: 700 17px/1 var(--f-disp); letter-spacing: -0.01em; white-space: nowrap; }
-.mark { width: 18px; height: 18px; background: conic-gradient(#fff 0 25%, #000 0 50%, #fff 0 75%, var(--red) 0); border: 1.5px solid #fff; border-radius: 50%; }
+.brand { display: flex; align-items: center; gap: 12px; font: 700 20px/1 var(--f-disp); letter-spacing: -0.01em; white-space: nowrap; }
+.mark { width: 21px; height: 21px; background: conic-gradient(#fff 0 25%, #000 0 50%, #fff 0 75%, var(--red) 0); border: 1.75px solid #fff; border-radius: 50%; }
 /* Logo: meia-volta (180°) a cada 5 s; a parte vermelha desce, depois volta para cima. */
 .mark { animation: mark-turn 10s cubic-bezier(.65, 0, .35, 1) infinite; }
 @keyframes mark-turn {
