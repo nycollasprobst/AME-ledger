@@ -895,7 +895,16 @@
   function paintAccDot() {
     const n = accNew();
     const b = document.querySelector('[data-act=mode][data-m=dev]');
-    if (b) { b.classList.toggle('has-new', n > 0); b.title = n ? `${n} new sign-in${n > 1 ? 's' : ''}: see Quem tem acesso` : ''; }
+    if (b) {
+      // bolinha verde: login novo; bolinha vermelha (à esquerda): Saúde do sistema precisa de atenção (ex.: Apps Script desatualizado)
+      const bad = HEALTH ? healthChecks().filter(x => x.st === 'bad') : [];
+      b.classList.toggle('has-new', n > 0);
+      b.classList.toggle('has-bad', bad.length > 0);
+      const tips = [];
+      if (bad.length) tips.push('Saúde do sistema: ' + bad.map(x => x.title).join(', '));
+      if (n) tips.push(`${n} login${n > 1 ? 's' : ''} novo${n > 1 ? 's' : ''}: veja Quem tem acesso`);
+      b.title = tips.join(' · ');
+    }
     const nl = document.querySelector('.nl[data-kind=access] .nl-t');
     if (nl) { let d = nl.querySelector('.acc-new'); if (n && !d) { d = document.createElement('span'); d.className = 'acc-new'; nl.appendChild(d); } if (d) { if (n) { d.textContent = n === 1 ? '1 novo' : n + ' novos'; d.setAttribute('aria-label', d.textContent + ' login'); } else d.remove(); } }
   }
@@ -904,6 +913,7 @@
     if (A.A.isLocal || !A.S.devOk || (!force && Date.now() - peekAt < 60000)) return;
     peekAt = Date.now();
     try { const r = await A.A.getAccess(); if (r && !r.error && !r.local) { PEEK = r; seenTs(); if (S.edit.kind !== 'access') ACC = null; } } catch (e) { /* tenta de novo depois */ }
+    if (!HEALTH || Date.now() - healthAt > 30 * 60 * 1000) loadHealth(true);
     paintAccDot();
   }
   setInterval(() => { if (!document.hidden) peekAccess(); }, 5 * 60 * 1000);
@@ -1147,7 +1157,7 @@
 
   // ----- saúde do sistema -----
   const GS_EXPECTED = '2026-12-09b';
-  let HEALTH = null, healthBusy = false;
+  let HEALTH = null, healthBusy = false, healthAt = 0;
   async function loadHealth(force) {
     if ((HEALTH && !force) || healthBusy) return;
     healthBusy = true;
@@ -1155,7 +1165,8 @@
     try { const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) latest = (await r.json()).v; } catch (e) { /* sem version.json */ }
     try { HEALTH = await A.A.health(); } catch (e) { HEALTH = { error: e.message }; }
     HEALTH.siteLatest = latest;
-    healthBusy = false;
+    healthBusy = false; healthAt = Date.now();
+    paintAccDot();
     if (S.edit.kind === 'health') render(A.T()); else rerenderNav(A.T());
   }
   function healthChecks() {
