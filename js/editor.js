@@ -235,6 +235,7 @@
       (isPivot ? '' : fld('Nome da tabela', inp('name', v.name, { nav: 1 }))) +
       fld('Descrição', ta('description', v.description, { ph: 'Uma frase dizendo o que a tabela mostra' }), 'Aparece logo abaixo do nome da aba.') +
       (isPivot ? fld('Como chamar as linhas (em inglês)', inp('countLabel', v.countLabel, { ph: 'Lines in the table' }), 'Usado no e-mail de aviso e no histórico, por exemplo "Open tickets".') : '') +
+      chk('late', !!v.late, 'Mostrar "Late balance" (saldo em atraso, sem Not Yet Due) e a variação em relação ao report anterior') +
       `<span class="fl">Menus de filtro acima da tabela</span>` + chipsEd('viewerFilters', v.viewerFilters, cols, meta) +
       (isPivot ? '' : chk('published', v.published, 'Publicada (aparece para os leitores)', { nav: 1 }))]);
     blocks.push(['kpis', 'Indicadores no topo', 'Os cartões acima da tabela. O primeiro é o cartão preto em destaque.', kpiCards(t, v, cols)]);

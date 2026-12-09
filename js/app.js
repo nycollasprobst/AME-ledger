@@ -183,6 +183,13 @@
       (ar ? ar.views : []).forEach(v => { if (Array.isArray(v.viewerFilters)) v.viewerFilters = v.viewerFilters.filter(x => x !== 'Region'); });
       c.schemaVersion = 17;
     }
+    if ((c.schemaVersion || 1) < 18) {
+      // All AME accounts: linha "Late balance" com a variação em relação ao report anterior
+      const ar = (c.trackers || []).find(t => t.id === 'ar');
+      const v0 = ar && ar.views.find(v => v.type === 'pivot' && /all ame/i.test(v.name || ''));
+      if (v0 && v0.late === undefined) v0.late = true;
+      c.schemaVersion = 18;
+    }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });
@@ -852,6 +859,7 @@
     return `
       <div class="vb" data-vid="${esc(v.id)}" ${preview ? 'data-preview="1"' : ''}>
         ${v.description ? `<p class="vb-desc">${esc(v.description)}</p>` : ''}
+        <div class="vb-late" hidden></div>
         <div class="vb-kpis"></div>
         <div class="vb-tools">
           <div class="qf-row">
@@ -906,6 +914,8 @@
     if (v.type === 'owners') { if (window.Owners) window.Owners.fill(t, v); return; }
     const chg = root.querySelector('.vb-chg');
     if (chg && window.Cmp) { const h = window.Cmp.strip(t, v); chg.innerHTML = h; chg.hidden = !h; }
+    const lt = root.querySelector('.vb-late');
+    if (lt && window.Cmp) { const h = window.Cmp.late(t, v); lt.innerHTML = h; lt.hidden = !h; }
     const { rows, typeOf, meta, ref } = viewRows(t, v);
     // indicadores
     const kp = (v.kpis || []).filter(k => k.agg);

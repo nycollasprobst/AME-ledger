@@ -68,7 +68,7 @@
   // Todo valor que aparece na página (cartões, células de valor, totais, blocos dos gráficos e da comparação,
   // cartões por owner, ficha do cliente) conta do valor anterior até o novo: 2 s, ou 3,5 s acima de 10 milhões.
   // Só conta quando o número muda (primeira vez, filtro, outro report); ordenar ou buscar não refaz a contagem.
-  const VAL_SEL = '.grid td.num, .grid tfoot td, .kpi-main strong, .kpi-s strong, .ch-t b, .cc-tiles b, .ow-bal, .ow-meta b, .ch-dleg b';
+  const VAL_SEL = '.late b, .grid td.num, .grid tfoot td, .kpi-main strong, .kpi-s strong, .ch-t b, .cc-tiles b, .ow-bal, .ow-meta b, .ch-dleg b';
   const seen = new Map();
   const running = new Set();
   const fmts = new Map();

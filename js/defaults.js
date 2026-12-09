@@ -4,7 +4,7 @@ window.makeDefaultConfig = function () {
   const S = window.DEFAULT_SCHEMA;
   const id = () => Math.random().toString(36).slice(2, 9);
   return {
-    schemaVersion: 17,
+    schemaVersion: 18,
     settings: { locale: 'en-US' },
     lists: window.makeDefaultLists(),
     trackers: [
@@ -139,6 +139,7 @@ window.makeArViews = function () {
         { label: 'Over 90 days', agg: 'sum', col: 'Dollar Value', fmt: 'usda', filter: { col: 'Aging', op: 'in', v: window.AR_OVERDUE.slice() } },
         { label: 'Accounts', agg: 'distinct', col: 'Customer Number', fmt: 'int' }
       ],
+      late: true,
       viewerFilters: ['c:owner']
     },
     {

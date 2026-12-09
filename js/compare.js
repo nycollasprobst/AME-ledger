@@ -496,5 +496,36 @@
     qT = setTimeout(() => { fillCompare(t, v); const i = $(`.vb[data-vid="${CSS.escape(v.id)}"] [data-act=cp-q]`); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250);
   });
 
-  window.Cmp = { load, extras, strip, onlyNewFilter, fillCompare, click, card, custSummary, entity };
+  // ================= Late balance (All AME accounts) =================
+  // Saldo em atraso (tudo menos Not Yet Due) agora e no report anterior, com a variação em %.
+  const notDueA = a => /not yet|current|a vencer/i.test(a == null ? '' : String(a));
+  function lateCfg(t) {
+    const ch = (t.views.find(x => x.type === 'charts') || {}).charts || {};
+    return { amount: ch.amount || 'Dollar Value', aging: ch.aging || 'Aging', fmt: ch.fmt || 'usda' };
+  }
+  function lateSum(t, v, d, c) {
+    let s = 0;
+    rowsFor(t, v, d, true).forEach(r => { if (notDueA(r[c.aging])) return; const x = typeof r[c.amount] === 'number' ? r[c.amount] : E.toNumber(r[c.amount]) || 0; s += x; });
+    return s;
+  }
+  function late(t, v) {
+    if (!v.late) return '';
+    const cur = curData(t); // num report antigo aberto do histórico, S.data já é esse report
+    const at = atOf(cur); if (!at) return '';
+    const c = lateCfg(t), money = x => A.fv(x, c.fmt, 'number');
+    const now = lateSum(t, v, cur, c);
+    const head = `<span class="late-l">Late balance</span><b>${esc(money(now))}</b>`;
+    if (!ensureList(t, () => refill(t, v))) return `<div class="late">${head}<span class="late-vs">Loading last week…</span></div>`;
+    const pe = prevEntry(t, at);
+    if (!pe) return `<div class="late">${head}<span class="late-vs">The change appears once the history has an earlier report.</span></div>`;
+    const pd = S.snapD[pe.id];
+    if (!pd) { load(t, pe.id).then(() => refill(t, v)).catch(() => {}); return `<div class="late">${head}<span class="late-vs">Loading last week…</span></div>`; }
+    const was = lateSum(t, v, pd, c), diff = now - was, pct = was ? diff / Math.abs(was) : null;
+    const dir = diff > 0 ? 'up' : diff < 0 ? 'down' : '';
+    return `<div class="late" title="Everything except Not Yet Due. ${esc(dShort(dateOf(pe)))}: ${esc(money(was))}">${head}
+      <span class="late-d ${dir}">${diff > 0 ? '▲' : diff < 0 ? '▼' : '='} ${pct !== null && isFinite(pct) ? (Math.abs(pct) * 100).toFixed(1) + '%' : ''}<em>(${diff >= 0 ? '+' : '−'}${esc(money(Math.abs(diff)))})</em></span>
+      <span class="late-vs">vs. last report, ${esc(dLong(dateOf(pe)))}</span></div>`;
+  }
+
+  window.Cmp = { load, late, extras, strip, onlyNewFilter, fillCompare, click, card, custSummary, entity };
 })();

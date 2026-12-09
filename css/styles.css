@@ -1334,3 +1334,15 @@ body[data-auth=out] .qs-b { display: none; }
 .cp-add { align-self: flex-end; display: inline-flex; align-items: center; gap: 8px; height: 33px; padding: 0 16px; border: 1.5px dashed var(--ink-2); border-radius: 4px; background: var(--panel); color: var(--ink); font: 600 14px/1 var(--f-ui); cursor: pointer; }
 .cp-add span { font-size: 18px; line-height: 1; }
 .cp-add:hover { border-style: solid; border-color: var(--ink); }
+
+/* ---------- Late balance (All AME accounts) ---------- */
+.vb-late[hidden] { display: none; }
+.late { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 11px 16px; border: 1px solid var(--rule); border-left: 4px solid var(--ink); background: var(--panel); }
+.late-l { font: 600 14.5px/1.2 var(--f-disp); color: var(--ink); }
+.late b { font: 700 20px/1.1 var(--f-disp); font-variant-numeric: tabular-nums; }
+.late-d { font: 700 15px/1.2 var(--f-ui); font-variant-numeric: tabular-nums; }
+.late-d em { font-style: normal; font-weight: 500; margin-left: 6px; }
+.late-d.up { color: var(--red); }
+.late-d.down { color: var(--green); }
+.late-vs { font-size: 13px; color: var(--ink-2); }
+.vb-late + .vb-kpis, .vb-late { margin-bottom: 0; }
