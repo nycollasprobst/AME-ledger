@@ -116,7 +116,7 @@
   function modeSwitch() {
     return `<div class="ed-top"><button class="btn ghost sm" data-act="undo" title="Desfazer a última alteração (Ctrl+Z)"${undoStack.length ? '' : ' disabled'}>↶ Desfazer</button><button class="btn ghost sm" data-act="redo" title="Refazer (Ctrl+Y)"${redoStack.length ? '' : ' disabled'}>↷ Refazer</button></div><div class="ed-mode" role="group" aria-label="Modo do editor">
       <button data-act="ed-mode" data-m="excel" class="${S.ui.edMode === 'excel' ? 'on' : ''}">Estilo Excel</button>
-      <button data-act="ed-mode" data-m="detail" class="${S.ui.edMode === 'detail' ? 'on' : ''}">Outras opções</button></div>`;
+      <button data-act="ed-mode" data-m="detail" class="${S.ui.edMode === 'detail' ? 'on' : ''}">Ajustes</button></div>`;
   }
   function edView(t, v) {
     if (S.ui.edMode === 'excel') return edExcel(t, v);
@@ -167,55 +167,108 @@
         'Os cartões mostram o saldo, o acima de 90 dias e a mistura de aging de cada pessoa.')}
     </div>`;
   }
+  // ----- aba Ajustes: o que a montagem no Estilo Excel não cobre, em blocos com título -----
+  const dcard = (id, title, desc, body, open) => `<section class="dt-card" id="dt-${id}"><header><h3>${esc(title)}</h3>${desc ? `<p>${esc(desc)}</p>` : ''}</header><div class="dt-b">${body}</div></section>`;
+  function kpiCards(t, v, cols) {
+    const numCols = cols.filter(c => c.type === 'number');
+    const cards = v.kpis.map((k, i) => {
+      if (!k.filter) k.filter = { col: '', op: 'eq', v: '' };
+      return `<div class="kc">
+        <div class="kc-h"><span class="kc-n">${i === 0 ? 'Principal (cartão preto)' : 'Indicador ' + (i + 1)}</span><span class="kc-tools">${mv('kpis', i)}${del('kpis', i, 'Remover indicador')}</span></div>
+        <div class="kc-g">
+          ${fld('Nome', inp('kpis.' + i + '.label', k.label, { ph: 'Total open balance' }))}
+          ${fld('Formato', sel('kpis.' + i + '.fmt', k.fmt || 'auto', fmtOpts('number')))}
+        </div>
+        <div class="kc-calc"><span class="fl">Cálculo</span><div class="crow">${sel('kpis.' + i + '.agg', k.agg, AGG_OPTS, { rr: 1 })}${k.agg === 'count' ? '<span class="lead">das linhas</span>' : '<span class="lead">de</span>' + colSel('kpis.' + i + '.col', k.col, k.agg === 'distinct' ? cols : numCols)}</div></div>
+        <details class="kc-more"${k.filter && k.filter.col ? ' open' : ''}><summary>Contar só algumas linhas${k.filter && k.filter.col ? '' : ' (opcional)'}</summary>
+          ${condRow(t, v.source, cols, 'kpis.' + i + '.filter', k.filter, '', { lead: 'só quando', empty: 'todas as linhas' })}</details>
+        ${i === 0 ? fld('Botão de filtro no cartão', colSel('kpis.0.pick', k.pick || '', cols.filter(c => c.type !== 'number'), { empty: 'Sem botão' }), 'O leitor escolhe valores desta coluna (ex.: Aging) e o cartão mostra só a soma deles.') : ''}
+      </div>`;
+    }).join('');
+    return `<div class="kc-list">${cards || '<p class="hint">Nenhum indicador. A tabela aparece sem os cartões do topo.</p>'}</div>` + addBtn('kpis', { label: '', agg: 'sum', col: '', fmt: 'auto' }, 'Adicionar indicador');
+  }
+  function colValsOf(t, v) {
+    const p = v.pivot;
+    let vals = String(p.colOrder || '').split(',').map(x => x.trim()).filter(Boolean);
+    if (p.colDim) { const rs = A.rowsOf(t, v.source); if (rs.length) E.distinct(rs, p.colDim, 60).forEach(x => { if (x.value && !vals.some(c => c.toLowerCase() === x.value.toLowerCase())) vals.push(x.value); }); }
+    return vals;
+  }
+  function pivotHighlights(t, v) {
+    const p = v.pivot; p.cond = p.cond || [];
+    if (!p.colDim) return '<p class="hint">Os destaques de célula usam a área Colunas do Estilo Excel (por exemplo, Aging). Coloque um campo lá para pintar valores.</p>' + chk('pivot.heat', p.heat, 'Mapa de calor nas células');
+    const vals = colValsOf(t, v);
+    const cvOpts = [['*', 'qualquer coluna de valor'], ['__total', 'a coluna de total']].concat(vals.map(c => [c, c]));
+    const rows = p.cond.map((c, i) => `<div class="hr">
+        <div class="hr-s"><span class="lead">Na coluna</span>${sel('pivot.cond.' + i + '.cv', c.cv, cvOpts)}</div>
+        <div class="hr-s"><span class="lead">quando o valor for</span>${sel('pivot.cond.' + i + '.op', c.op, ['gt', 'gte', 'lt', 'lte', 'between', 'eq', 'neq'].map(o => [o, E.OP_LABEL_PT[o]]), { rr: 1 })}${inp('pivot.cond.' + i + '.v', c.v, { t: 'number', ph: c.op === 'between' ? 'de' : 'valor' })}${c.op === 'between' ? inp('pivot.cond.' + i + '.v2', c.v2, { t: 'number', ph: 'até' }) : ''}</div>
+        <div class="hr-s"><span class="lead">pintar de</span>${sel('pivot.cond.' + i + '.tone', c.tone, TONES)}<span class="hr-sw tone-${esc(c.tone || 'yellow')}">1.234</span>${del('pivot.cond', i, 'Remover destaque')}</div>
+      </div>`).join('');
+    return `<div class="hr-list">${rows || '<p class="hint">Nenhum destaque ainda.</p>'}</div>` +
+      addBtn('pivot.cond', { cv: vals[0] || '*', op: 'gt', v: '0', tone: 'yellow' }, 'Adicionar destaque') +
+      `<div class="dt-opts">${p.cond.length ? chk('condOn', v.condOn !== false, 'Destaques ligados ao abrir (o leitor pode desligar no botão Highlights)') : ''}${chk('pivot.heat', p.heat, 'Mapa de calor nas células')}</div>`;
+  }
+  function pivotColumns(t, v, cols) {
+    const p = v.pivot; p.labels = p.labels || {}; p.attrs = p.attrs || [];
+    const flat = p.layout === 'flat';
+    let h = '';
+    if (p.colDim) {
+      const vals = colValsOf(t, v);
+      h += fld('Ordem das colunas de ' + ((cols.find(c => c.key === p.colDim) || {}).label || p.colDim), inp('pivot.colOrder', p.colOrder, { ph: vals.join(', ') || 'Not Yet Due, 1-30 days, …', rr: 1 }), 'Separadas por vírgula, da primeira para a última. Valores que não estiverem aqui vão para o fim.');
+    }
+    h += `<div class="dt-2">${fld('Título da coluna de total', inp('pivot.totalLabel', p.totalLabel, { ph: 'Grand Total' }))}${p.colDim ? fld('Título acima dos rótulos', `<input type="text" data-act="plabel" data-col="${esc(p.colDim)}" value="${esc(p.labels[p.colDim] || '')}" placeholder="opcional">`) : ''}</div>`;
+    if (flat && p.attrs.length) {
+      h += `<span class="fl">Onde fica cada coluna de "Informação ao lado"</span>` +
+        p.attrs.map((a, i) => { const c = cols.find(x => x.key === a.col) || {}; return `<div class="crow"><span class="dt-pill">${esc(a.label || c.label || a.col)}</span>${sel('pivot.attrs.' + i + '.pos', a.pos || 'before', [['before', 'antes dos grupos'], ['middle', 'depois dos grupos'], ['after', 'depois dos totais']])}${c.type === 'number' ? sel('pivot.attrs.' + i + '.fmt', a.fmt || 'auto', fmtOpts('number')) : ''}</div>`; }).join('');
+    }
+    h += '<p class="hint">Para renomear, mover, mudar largura ou formato de uma coluna, use a prévia ao lado: dois cliques no título renomeiam e o botão direito mostra as opções.</p>';
+    return h;
+  }
   function edDetail(t, v) {
     if (v.type === 'owners') return edOwners(t, v);
     if (v.type === 'charts' || v.type === 'compare') return edCharts(t, v);
     const cols = A.columnsOf(t, v.source), meta = new Map(cols.map(c => [c.key, c]));
     const srcs = A.sourcesOf(t);
-    let h = `<div class="ed" data-obj="view">
-      ${modeSwitch()}
-      <div class="ed-head"><h2>${esc(v.name || 'Sem nome')}</h2>
-        <div class="ed-acts"><button class="btn ghost sm" data-act="dup-view">Duplicar</button><button class="btn ghost sm danger" data-act="del-view">Excluir</button></div></div>`;
     const isPivot = v.type === 'pivot';
-    if (isPivot) h += `<p class="ed-note">Campos, valores, filtros por lista, ordenação, "mostrar só os maiores", linha de total, nome e publicação ficam no <button class="link" data-act="ed-mode" data-m="excel">Estilo Excel</button>. Aqui estão só os ajustes que ele não tem.</p>`;
-    h += sec('Geral',
+    const blocks = [];
+    blocks.push(['leitor', 'Para o leitor', 'O que aparece em volta da tabela.',
       (isPivot ? '' : fld('Nome da tabela', inp('name', v.name, { nav: 1 }))) +
-      fld('Descrição para o leitor', ta('description', v.description, { ph: 'Uma frase dizendo o que a tabela mostra' })) +
-      (isPivot ? fld('Nome da contagem de linhas (em inglês)', inp('countLabel', v.countLabel, { ph: 'Lines in the table' }), 'Aparece no e-mail de aviso e no histórico, por exemplo "Open tickets".') : '') +
-      fld('Tipo', seg('type', v.type, [['list', 'Lista de linhas'], ['pivot', 'Resumo agrupado']])) +
-      (srcs.length > 1 ? fld('Aba do arquivo', sel('source', v.source, srcs.map(s => [s, s]), { rr: 1 }), 'Este arquivo tem mais de uma aba; cada tabela usa uma.') : '') +
-      (isPivot ? '' : chk('published', v.published, 'Publicada (aparece para os leitores)', { nav: 1 })));
+      fld('Descrição', ta('description', v.description, { ph: 'Uma frase dizendo o que a tabela mostra' }), 'Aparece logo abaixo do nome da aba.') +
+      (isPivot ? fld('Como chamar as linhas (em inglês)', inp('countLabel', v.countLabel, { ph: 'Lines in the table' }), 'Usado no e-mail de aviso e no histórico, por exemplo "Open tickets".') : '') +
+      `<span class="fl">Menus de filtro acima da tabela</span>` + chipsEd('viewerFilters', v.viewerFilters, cols, meta) +
+      (isPivot ? '' : chk('published', v.published, 'Publicada (aparece para os leitores)', { nav: 1 }))]);
+    blocks.push(['kpis', 'Indicadores no topo', 'Os cartões acima da tabela. O primeiro é o cartão preto em destaque.', kpiCards(t, v, cols)]);
     if (isPivot) {
-      const condIx = v.filters.map((f, i) => [f, i]).filter(([f]) => f.op !== 'in');
-      h += sec('Filtros por condição',
-        (v.filters.length > 1 ? `<div class="inline">Mostrar linhas que atendem a ${sel('filterMode', v.filterMode, [['all', 'todas as condições'], ['any', 'qualquer condição']])}</div>` : '') +
-        condIx.map(([f, i]) => condRow(t, v.source, cols, 'filters.' + i, f, del('filters', i, 'Remover filtro'))).join('') +
-        addBtn('filters', { col: '', op: 'gt', v: '' }, 'Adicionar condição'),
-        'Para filtros como "maior que", "entre" ou "contém". Filtros escolhendo valores de uma lista ficam na área Filtros do Estilo Excel.');
-    } else h += sec('Filtros',
-      `<div class="inline">Mostrar linhas que atendem a ${sel('filterMode', v.filterMode, [['all', 'todas as condições'], ['any', 'qualquer condição']])}</div>` +
-      v.filters.map((f, i) => condRow(t, v.source, cols, 'filters.' + i, f, del('filters', i, 'Remover filtro'))).join('') +
-      addBtn('filters', { col: '', op: 'eq', v: '' }, 'Adicionar filtro'),
-      'Só as linhas que passam por estes filtros entram na tabela.');
-    if (v.type === 'list') {
-      h += sec('Colunas', columnsEd(v, cols, meta));
-      h += sec('Agrupar e ordenar',
+      blocks.push(['cores', 'Destaques por cor', 'Pinta as células que chamam atenção, como valores acima de 90 dias.', pivotHighlights(t, v)]);
+      blocks.push(['colunas', 'Colunas', 'Ordem e títulos.', pivotColumns(t, v, cols)]);
+    } else {
+      blocks.push(['colunas', 'Colunas', 'Quais colunas aparecem, em que ordem e com que nome.', columnsEd(v, cols, meta)]);
+      blocks.push(['ordem', 'Agrupar e ordenar', '',
         fld('Agrupar linhas por', colSel('groupBy', v.groupBy, cols, { empty: 'Sem agrupamento', rr: 1 }), 'Cria blocos com subtotal, que o leitor pode recolher.') +
         `<span class="fl">Ordenar por</span>` +
-        v.sort.map((s, i) => `<div class="crow">${colSel('sort.' + i + '.col', s.col, cols)}${sel('sort.' + i + '.dir', s.dir, [['asc', 'Crescente'], ['desc', 'Decrescente']])}${del('sort', i)}</div>`).join('') +
-        addBtn('sort', { col: '', dir: 'desc' }, 'Adicionar ordenação'));
-      h += sec('Destaques', v.cond.map((c, i) => condRow(t, v.source, cols, 'cond.' + i, c,
-        sel('cond.' + i + '.tone', c.tone, TONES) + sel('cond.' + i + '.target', c.target, [['cell', 'só a célula'], ['row', 'a linha inteira']]) + del('cond', i))).join('') +
+        v.sort.map((x, i) => `<div class="crow">${colSel('sort.' + i + '.col', x.col, cols)}${sel('sort.' + i + '.dir', x.dir, [['asc', 'Crescente'], ['desc', 'Decrescente']])}${del('sort', i)}</div>`).join('') +
+        addBtn('sort', { col: '', dir: 'desc' }, 'Adicionar ordenação')]);
+      blocks.push(['cores', 'Destaques por cor', 'Pinta células ou linhas que atendem a uma condição.',
+        `<div class="hr-list">${v.cond.map((c, i) => `<div class="hr">${condRow(t, v.source, cols, 'cond.' + i, c, '', { lead: 'Quando' })}<div class="hr-s"><span class="lead">pintar</span>${sel('cond.' + i + '.target', c.target, [['cell', 'só a célula'], ['row', 'a linha inteira']])}<span class="lead">de</span>${sel('cond.' + i + '.tone', c.tone, TONES)}${del('cond', i, 'Remover destaque')}</div></div>`).join('') || '<p class="hint">Nenhum destaque ainda.</p>'}</div>` +
         addBtn('cond', { col: '', op: 'gt', v: '', tone: 'red', target: 'cell' }, 'Adicionar destaque') +
-        (v.cond.length ? chk('condOn', v.condOn !== false, 'Destaques ligados (o leitor pode desligar no botão Highlights)') : ''),
-        'Pinta células ou linhas que atendem a uma condição.');
-    } else {
-      h += sec('Resumo: ajustes que o Estilo Excel não tem', pivotEd(v, cols, t));
+        (v.cond.length ? `<div class="dt-opts">${chk('condOn', v.condOn !== false, 'Destaques ligados ao abrir (o leitor pode desligar no botão Highlights)')}</div>` : '')]);
     }
-    h += sec('Indicadores no topo', kpiEd(t, v, cols), 'O primeiro aparece em destaque; os outros ficam ao lado.');
-    h += sec('Filtros para o leitor', chipsEd('viewerFilters', v.viewerFilters, cols, meta), 'Viram menus acima da tabela para quem está lendo.');
-    if (v.type === 'pivot') h += sec('Detalhe ao clicar num valor', chipsEd('pivot.detail', v.pivot.detail, cols, meta), 'Colunas da janela de detalhe. Vazio: escolha automática.');
-    return h + '</div>';
+    const condIx = isPivot ? v.filters.map((f, i) => [f, i]).filter(([f]) => f.op !== 'in' && f.op !== 'nin') : v.filters.map((f, i) => [f, i]);
+    blocks.push(['filtros', isPivot ? 'Filtros por condição' : 'Filtros', isPivot ? 'Para regras como "maior que", "entre" ou "contém". Filtros escolhendo valores de uma lista ficam na área Filtros do Estilo Excel.' : 'Só as linhas que passam por estes filtros entram na tabela.',
+      (condIx.length > 1 ? `<div class="inline">Mostrar linhas que atendem a ${sel('filterMode', v.filterMode, [['all', 'todas as condições'], ['any', 'qualquer condição']])}</div>` : '') +
+      condIx.map(([f, i]) => condRow(t, v.source, cols, 'filters.' + i, f, del('filters', i, 'Remover filtro'))).join('') +
+      addBtn('filters', { col: '', op: isPivot ? 'gt' : 'eq', v: '' }, isPivot ? 'Adicionar condição' : 'Adicionar filtro')]);
+    if (isPivot) blocks.push(['detalhe', 'Ao clicar num valor', 'Colunas da janela que abre com as linhas por trás de um número. Vazio: a ferramenta escolhe.', chipsEd('pivot.detail', v.pivot.detail, cols, meta)]);
+    const adv = fld('Tipo da tabela', seg('type', v.type, [['pivot', 'Tabela dinâmica'], ['list', 'Lista de linhas']])) +
+      (srcs.length > 1 ? fld('Aba do arquivo', sel('source', v.source, srcs.map(x => [x, x]), { rr: 1 }), 'O arquivo tem mais de uma aba; cada tabela usa uma.') : '') +
+      (isPivot && v.pivot.topN > 0 ? chk('pivot.topOther', v.pivot.topOther, 'Juntar o resto numa linha "Other" quando mostra só os maiores') : '');
+    return `<div class="ed dt" data-obj="view">
+      ${modeSwitch()}
+      <div class="ed-head"><h2>${esc(v.name || 'Sem nome')}</h2>
+        <div class="ed-acts"><button class="btn ghost sm" data-act="dup-view">Duplicar</button><button class="btn ghost sm danger" data-act="del-view">Excluir</button></div></div>
+      <nav class="dt-nav" aria-label="Ir para">${blocks.map(([id, title]) => `<button data-act="dt-jump" data-id="${id}">${esc(title)}</button>`).join('')}<button data-act="dt-jump" data-id="avancado">Avançado</button></nav>
+      ${blocks.map(([id, title, desc, body]) => dcard(id, title, desc, body)).join('')}
+      <details class="dt-card dt-adv" id="dt-avancado"><summary><h3>Avançado</h3><p>Tipo da tabela e aba do arquivo. Raramente é preciso mexer.</p></summary><div class="dt-b">${adv}</div></details>
+    </div>`;
   }
 
   // ================= modo tabela dinâmica (estilo Excel) =================
@@ -1412,6 +1465,7 @@
       case 'undo': undo(); break;
       case 'redo': redo(); break;
       case 'nav-min': S.ui.navMin = !navMin(); A.A.LS.set('razao.navmin', S.ui.navMin ? '1' : ''); render(t); break;
+      case 'dt-jump': { const x = $('#dt-' + el.dataset.id); if (x) { if (x.tagName === 'DETAILS') x.open = true; x.scrollIntoView({ behavior: 'smooth', block: 'start' }); } break; }
       case 'ed-mode': S.ui.edMode = el.dataset.m; A.A.LS.set('razao.edmode', S.ui.edMode); rerenderEditor(t); break;
       case 'to-pivot': {
         const v = curView(t); v.type = 'pivot';
