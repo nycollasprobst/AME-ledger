@@ -88,10 +88,7 @@
         const isUsed = used.has(s.source + '\u0001' + c);
         if (best && sc >= 0.55) {
           taken.add(best);
-          const caseOnly = c.toLowerCase().replace(/\s+/g, ' ').trim() === best.toLowerCase().replace(/\s+/g, ' ').trim();
-          const txt = caseOnly
-            ? `"${c}" agora vem escrita "${best}"${tag}: só mudaram letras maiúsculas e minúsculas. Para a ferramenta são nomes diferentes, por isso o aviso.`
-            : `"${c}" não veio, e apareceu "${best}"${tag}, com nome parecido. Pode ser a mesma coluna renomeada.`;
+          const txt = `"${c}" não veio, e apareceu "${best}"${tag}, com nome parecido. Pode ser a mesma coluna renomeada.`;
           items.push({ level: isUsed ? 'bad' : 'warn', text: txt + (isUsed ? ' Ela é usada nas tabelas.' : ' Ela não é usada nas tabelas.'), pick: { source: s.source, from: c, to: best, used: isUsed } });
         } else items.push({ level: isUsed ? 'bad' : 'warn', text: `A coluna "${c}" não veio neste arquivo${tag}.${isUsed ? ' Ela é usada nas tabelas, que vão ficar sem esses dados.' : ' Ela não é usada nas tabelas.'}`, pick: { source: s.source, from: c, to: null, used: isUsed } });
       });
@@ -256,7 +253,6 @@
     const paint = () => {
       const pNew = cur ? profile(sheet.columns, sheet.types, sheet.rows, cur) : null;
       const lk = likeness(pOld, pNew);
-      const caseOnly = cur && cur.toLowerCase().trim() === pick.from.toLowerCase().trim();
       const opt = c => `<option value="${esc(c)}"${c === cur ? ' selected' : ''}>${esc(c)} (${ord(sheet.columns.indexOf(c) + 1)})</option>`;
       layer.innerHTML = `<div class="scrim" data-cp="close"></div>
         <div class="modal wide cp-dlg" role="dialog" aria-modal="true" aria-labelledby="cp-h">
@@ -275,7 +271,6 @@
               ${profHtml(pNew, cur ? `Este arquivo: <b>${esc(cur)}</b>` : 'Este arquivo')}
             </div>
           </div>
-          ${caseOnly ? '<p class="cp-note ok">Mesmo nome; só mudaram letras maiúsculas e minúsculas.</p>' : ''}
           ${lk ? `<p class="cp-note ${lk.ok ? 'ok' : 'bad'}">${esc(lk.text)}</p>` : ''}
           ${cur && others.includes(cur) ? `<p class="cp-note bad">"${esc(cur)}" já é uma coluna do relatório. Usá-la aqui faz as duas apontarem para os mesmos dados.</p>` : ''}
           <div class="m-actions">

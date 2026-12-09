@@ -1664,6 +1664,15 @@
         if (seen[n]) n = n + ' (' + (++seen[n]) + ')'; else seen[n] = 1;
         return n;
       });
+      // Maiúsculas/minúsculas e espaços não contam como mudança: "Euro value" é a mesma coluna "Euro Value" de antes,
+      // então o nome volta a ser o de sempre e nada é avisado.
+      const known = t.schema && t.schema[name] && t.schema[name].columns;
+      if (known) {
+        const key = x => String(x).normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+        const byKey = new Map();
+        known.forEach(k => { const kk = key(k); byKey.set(kk, byKey.has(kk) ? null : k); });
+        columns.forEach((c, i) => { if (known.includes(c)) return; const k = byKey.get(key(c)); if (k && !columns.includes(k)) columns[i] = k; });
+      }
       const data = aoa.slice(hi + 1).filter(r => filled(r) > 0).map(r => columns.map((_, i) => r[i] === undefined ? null : r[i]));
       const types = {};
       columns.forEach((c, i) => { types[c] = E.inferType(data.map(r => r[i])); });
