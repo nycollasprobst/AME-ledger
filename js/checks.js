@@ -31,16 +31,18 @@
   }
 
   // ---------- data do arquivo ----------
-  function fileDate(file) {
+  /** Data do report pelo nome do arquivo ("Daily Global AR as on 07-10-2026"). order: 'mdy' (EUA, padrão) ou 'dmy'. */
+  function fileDate(file, order) {
     const name = file.name || '';
+    const us = order !== 'dmy';
     let m = name.match(/(\d{4})[-_.](\d{1,2})[-_.](\d{1,2})/);
     if (m) { const d = new Date(+m[1], +m[2] - 1, +m[3]); if (!isNaN(d)) return { date: d, how: 'name' }; }
     m = name.match(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/);
     if (m) {
-      let a = +m[1], b = +m[2];
-      // dia-mês por padrão; mês-dia só quando o primeiro número não pode ser mês… ou o segundo não pode ser mês
-      let day = a, mon = b;
-      if (b > 12 && a <= 12) { day = b; mon = a; }
+      const a = +m[1], b = +m[2];
+      // segue o formato configurado; se um dos números não puder ser mês, usa o outro jeito
+      let mon = us ? a : b, day = us ? b : a;
+      if (mon > 12 && day <= 12) { const x = mon; mon = day; day = x; }
       const d = new Date(+m[3], mon - 1, day); if (!isNaN(d) && mon >= 1 && mon <= 12) return { date: d, how: 'name' };
     }
     if (file.lastModified) return { date: new Date(file.lastModified), how: 'modified' };
@@ -48,6 +50,7 @@
   }
   const dayOnly = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const fmtD = d => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const fmtLongD = d => d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
   const ord = n => n + 'ª';
 
   /** Colunas usadas pela configuração deste tracker (por aba). */
@@ -73,7 +76,8 @@
   function check(t, sheets, file) {
     const items = [], used = usedCols(t);
     const live = S.live[t.id] || S.data[t.id];
-    const fd = fileDate(file);
+    const fd = fileDate(file, t.fileDateOrder);
+    let older = false;
     sheets.forEach(s => {
       if (s.blocked) return;
       const known = (t.schema[s.source] || {}).columns, ktypes = (t.schema[s.source] || {}).types || {};
@@ -133,15 +137,17 @@
       const today = dayOnly(new Date()), d = dayOnly(fd.date), days = Math.round((today - d) / 864e5);
       const how = fd.how === 'name' ? 'pelo nome' : 'pela data de modificação';
       const cur = live && live.meta ? (live.meta.fileDate ? new Date(live.meta.fileDate) : null) : null;
-      if (cur && d < dayOnly(cur)) items.push({ level: 'bad', text: `O arquivo parece ser de ${fmtD(d)} (${how}), mais antigo que o arquivo atual (${fmtD(cur)}). Se for de uma semana anterior, marque a opção abaixo para guardar só no histórico.` });
-      else if (days >= 2) items.push({ level: 'warn', text: `O arquivo parece ser de ${fmtD(d)}, de ${days} dias atrás (${how}). Confira se é o report mais recente.` });
+      if (cur && d < dayOnly(cur)) {
+        older = true;
+        items.push({ level: 'bad', text: `O arquivo é de ${fmtLongD(d)} (${how}), mais antigo que o arquivo atual, de ${fmtLongD(cur)}. Já deixei marcada a opção de guardar só no histórico, com essa data; confira e envie, ou desmarque se for para atualizar o tracker.` });
+      } else if (days >= 2) items.push({ level: 'warn', text: `O arquivo é de ${fmtLongD(d)}, de ${days} dias atrás (${how}). Confira se é o report mais recente; se for de uma semana anterior, marque a opção abaixo (a data já vem preenchida).` });
     }
     // mesmo arquivo de novo
     if (live && live.meta && live.meta.fileName === file.name) {
       const cnt = sheets.filter(s => !s.blocked).reduce((a, s) => a + s.rows.length, 0);
       if (cnt === live.meta.rowCount) items.push({ level: 'warn', text: `Parece o mesmo arquivo que já está valendo (mesmo nome e mesma quantidade de linhas).` });
     }
-    return { items, fileDate: fd ? fd.date : null };
+    return { items, fileDate: fd ? fd.date : null, older };
   }
 
   /** Troca o nome de uma coluna em toda a configuração do tracker (tabelas, filtros, gráficos, colunas calculadas…). */
@@ -294,7 +300,7 @@
   }
 
   function render(res) {
-    if (!res.items.length) return `<div class="up-checks ok"><p><b>Arquivo conferido.</b> Mesmas colunas, na mesma posição${res.fileDate ? `, arquivo de ${fmtD(res.fileDate)}` : ''}.</p></div>`;
+    if (!res.items.length) return `<div class="up-checks ok"><p><b>Arquivo conferido.</b> Mesmas colunas, na mesma posição${res.fileDate ? (dayOnly(res.fileDate).getTime() === dayOnly(new Date()).getTime() ? ', arquivo de hoje' : `, arquivo de ${fmtLongD(res.fileDate)}`) : ''}.</p></div>`;
     const lv = { bad: 'Atenção', warn: 'Aviso', info: 'Informação' };
     const order = { bad: 0, warn: 1, info: 2 };
     return `<div class="up-checks"><p class="up-ck-h"><b>Conferência do arquivo</b> comparado com o último enviado</p><ul>${res.items.slice().sort((a, b) => order[a.level] - order[b.level]).map((it, i) => `

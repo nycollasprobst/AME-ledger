@@ -1744,6 +1744,8 @@
       $('.up-hist-d').hidden = !hb.checked; $('#up-go').textContent = goLabel();
       const di = $('#up-hist-date'); if (hb.checked && ck.fileDate && !di.value) di.value = `${ck.fileDate.getFullYear()}-${pad(ck.fileDate.getMonth() + 1)}-${pad(ck.fileDate.getDate())}`;
     };
+    // arquivo mais antigo que o atual: já sugere guardar no histórico, com a data do nome do arquivo
+    if (ck.older) { hb.checked = true; hb.onchange(); }
     // troca de nome de coluna em um clique (coluna renomeada no arquivo): vale quando o arquivo for enviado
     const pend = [];
     const applyRename = (tt, f) => {
