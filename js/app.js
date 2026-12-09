@@ -177,6 +177,12 @@
       });
       c.schemaVersion = 16;
     }
+    if ((c.schemaVersion || 1) < 17) {
+      // Weekly AR: sem o menu "Region" para o leitor (a coluna Region não é a região de venda e confundia)
+      const ar = (c.trackers || []).find(t => t.id === 'ar');
+      (ar ? ar.views : []).forEach(v => { if (Array.isArray(v.viewerFilters)) v.viewerFilters = v.viewerFilters.filter(x => x !== 'Region'); });
+      c.schemaVersion = 17;
+    }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });

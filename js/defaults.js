@@ -4,7 +4,7 @@ window.makeDefaultConfig = function () {
   const S = window.DEFAULT_SCHEMA;
   const id = () => Math.random().toString(36).slice(2, 9);
   return {
-    schemaVersion: 16,
+    schemaVersion: 17,
     settings: { locale: 'en-US' },
     lists: window.makeDefaultLists(),
     trackers: [
@@ -96,7 +96,7 @@ window.makeArCharts = function () {
   return {
     id: Math.random().toString(36).slice(2, 9), name: 'Charts', type: 'charts', source: 'Sheet1', published: true,
     description: 'Where the open balance sits: by aging and by customer, and how it has moved.',
-    filters: [], filterMode: 'all', kpis: [], viewerFilters: ['c:owner', 'Region'],
+    filters: [], filterMode: 'all', kpis: [], viewerFilters: ['c:owner'],
     charts: { amount: 'Dollar Value', aging: 'Aging', agingOrder: window.AR_AGING_ORDER, customer: 'c:cust', customerName: 'Customer Name', owner: 'c:owner', fmt: 'usda', overdue: window.AR_OVERDUE.join(', ') }
   };
 };
@@ -105,7 +105,7 @@ window.makeArCompare = function () {
   return {
     id: Math.random().toString(36).slice(2, 9), name: 'Compare', type: 'compare', source: 'Sheet1', published: true,
     description: 'This report against an earlier one: what went up, what went down and by how much.',
-    filters: [], filterMode: 'all', kpis: [], viewerFilters: ['c:owner', 'Region'],
+    filters: [], filterMode: 'all', kpis: [], viewerFilters: ['c:owner'],
     charts: { amount: 'Dollar Value', aging: 'Aging', agingOrder: window.AR_AGING_ORDER, customer: 'c:cust', customerName: 'Customer Name', owner: 'c:owner', fmt: 'usda', overdue: window.AR_OVERDUE.join(', ') }
   };
 };
@@ -139,7 +139,7 @@ window.makeArViews = function () {
         { label: 'Over 90 days', agg: 'sum', col: 'Dollar Value', fmt: 'usda', filter: { col: 'Aging', op: 'in', v: window.AR_OVERDUE.slice() } },
         { label: 'Accounts', agg: 'distinct', col: 'Customer Number', fmt: 'int' }
       ],
-      viewerFilters: ['c:owner', 'Region']
+      viewerFilters: ['c:owner']
     },
     {
       id: id(), name: 'TOP 20 AME', type: 'pivot', source: 'Sheet1', published: true,
