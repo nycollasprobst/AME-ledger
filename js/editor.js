@@ -883,10 +883,36 @@
 
   // ================= quem tem acesso =================
   let ACC = null, accBusy = false;
+  // ----- logins novos: bolinha em "Quem tem acesso" (e no botão Developer) até você abrir a página -----
+  const SEEN_K = 'razao.accSeen';
+  let PEEK = null, peekAt = 0, accPrev = null;
+  function seenTs() { let v = +A.A.LS.get(SEEN_K) || 0; if (!v) { v = Date.now(); A.A.LS.set(SEEN_K, v); } return v; }
+  function newSessions(list, since) {
+    const me = String(A.A.email || '').toLowerCase(), t = since || seenTs();
+    return (list || []).filter(x => new Date(x.since).getTime() > t && String(x.email).toLowerCase() !== me);
+  }
+  function accNew() { const src = PEEK || (ACC && !ACC.error ? ACC : null); return src && src.sessions ? newSessions(src.sessions).length : 0; }
+  function paintAccDot() {
+    const n = accNew();
+    const b = document.querySelector('[data-act=mode][data-m=dev]');
+    if (b) { b.classList.toggle('has-new', n > 0); b.title = n ? `${n} new sign-in${n > 1 ? 's' : ''}: see Quem tem acesso` : ''; }
+    const nl = document.querySelector('.nl[data-kind=access] .nl-t');
+    if (nl) { let d = nl.querySelector('.acc-new'); if (n && !d) { d = document.createElement('span'); d.className = 'acc-new'; nl.appendChild(d); } if (d) { if (n) { d.textContent = n === 1 ? '1 novo' : n + ' novos'; d.setAttribute('aria-label', d.textContent + ' login'); } else d.remove(); } }
+  }
+  /** Confere em segundo plano (no máximo uma vez por minuto) se alguém novo entrou. Só para quem tem a senha de desenvolvedor. */
+  async function peekAccess(force) {
+    if (A.A.isLocal || !A.S.devOk || (!force && Date.now() - peekAt < 60000)) return;
+    peekAt = Date.now();
+    try { const r = await A.A.getAccess(); if (r && !r.error && !r.local) { PEEK = r; seenTs(); if (S.edit.kind !== 'access') ACC = null; } } catch (e) { /* tenta de novo depois */ }
+    paintAccDot();
+  }
+  setInterval(() => { if (!document.hidden) peekAccess(); }, 5 * 60 * 1000);
   async function loadAccess(force) {
     if (ACC && !force) return;
     try { ACC = await A.A.getAccess(); } catch (e) { ACC = { error: e.message }; }
+    if (ACC && !ACC.error) { PEEK = ACC; if (S.edit.kind === 'access') { accPrev = seenTs(); A.A.LS.set(SEEN_K, Date.now()); } }
     if (S.edit.kind === 'access') render(A.T());
+    paintAccDot();
   }
   function edAccess() {
     if (A.A.isLocal) return `<div class="ed"><div class="ed-head"><h2>Quem tem acesso</h2></div>${sec('Modo local', '<p class="hint">O controle de acesso funciona quando a URL do Apps Script está no js/config.js. No modo local, tudo fica só neste navegador.</p>')}</div>`;
@@ -910,11 +936,12 @@
   }
   function accessPreview() {
     if (A.A.isLocal || !ACC || ACC.error) return '';
-    const ss = (ACC.sessions || []).slice().sort((a, b) => a.email.localeCompare(b.email));
+    const fresh = new Set(newSessions(ACC.sessions, accPrev || seenTs()).map(x => x.email + x.since));
+    const ss = (ACC.sessions || []).slice().sort((a, b) => (fresh.has(b.email + b.since) - fresh.has(a.email + a.since)) || new Date(b.since) - new Date(a.since));
     const f = iso => new Date(iso).toLocaleDateString(A.locale(), { day: '2-digit', month: 'short', year: 'numeric' });
     return `<div class="pv-head"><h3>Logados agora</h3><span>${A.nInt(ss.length)} login(s) ativo(s)</span></div>
       ${ss.length ? `<div class="tbl-wrap"><table class="grid"><thead><tr><th>E-mail</th><th>Desde</th><th>Até</th><th></th></tr></thead><tbody>
-        ${ss.map(x => `<tr><td>${esc(x.email)}</td><td>${esc(f(x.since))}</td><td>${esc(f(x.until))}</td><td class="num"><button class="btn ghost sm" data-act="acc-revoke" data-email="${esc(x.email)}">Desconectar de todos os lugares</button></td></tr>`).join('')}
+        ${ss.map(x => `<tr${fresh.has(x.email + x.since) ? ' class="acc-fresh"' : ''}><td>${esc(x.email)}${fresh.has(x.email + x.since) ? ' <span class="tag new">novo</span>' : ''}</td><td>${esc(f(x.since))}</td><td>${esc(f(x.until))}</td><td class="num"><button class="btn ghost sm" data-act="acc-revoke" data-email="${esc(x.email)}">Desconectar de todos os lugares</button></td></tr>`).join('')}
       </tbody></table></div>` : '<div class="state small"><p>Ninguém logado.</p></div>'}`;
   }
   async function accSave(emails, msg, devs) {
@@ -1273,6 +1300,7 @@
     paintPreviewData(t);
     if (S.edit.kind === 'backup') bkWire();
     if (!HEALTH && !A.A.isLocal) setTimeout(() => loadHealth(), 1500);
+    paintAccDot(); peekAccess();
   }
   function editorHtml(t) {
     const k = S.edit.kind;
@@ -1297,7 +1325,7 @@
     const st = ed.scrollTop; ed.innerHTML = editorHtml(t); ed.scrollTop = st;
     if (S.edit.kind === 'backup') bkWire();
   }
-  function rerenderNav(t) { const n = $('#dev-nav'); if (n) n.innerHTML = nav(t); }
+  function rerenderNav(t) { const n = $('#dev-nav'); if (n) n.innerHTML = nav(t); paintAccDot(); }
   function navMin() { if (S.ui.navMin === undefined) S.ui.navMin = A.A.LS.get('razao.navmin') === '1'; return S.ui.navMin; }
   let pvT;
   function refreshPreview(t, now) {
@@ -1425,7 +1453,7 @@
     const box = el.closest('[data-obj]');
     const obj = box ? objFor(box.dataset.obj, t) : null;
     switch (act) {
-      case 'ed': S.edit = { kind: el.dataset.kind, id: el.dataset.id || null }; if (S.edit.kind === 'access') ACC = null; if (S.edit.kind === 'activity') ACT = null; if (S.edit.kind === 'mail') REM = null; if (S.edit.kind === 'health') HEALTH = null; render(t); break;
+      case 'ed': S.edit = { kind: el.dataset.kind, id: el.dataset.id || null }; if (S.edit.kind === 'access') { ACC = null; accPrev = null; } if (S.edit.kind === 'activity') ACT = null; if (S.edit.kind === 'mail') REM = null; if (S.edit.kind === 'health') HEALTH = null; render(t); break;
       case 'health-reload': HEALTH = null; render(t); break;
       case 'hx-del': {
         const ids = el.dataset.ids.split(',').filter(Boolean);
@@ -1678,5 +1706,5 @@
     e.preventDefault(); if (isRedo) redo(); else undo();
   });
 
-  window.Editor = { render, click, undo, primeUndo, _: { curView, refreshPreview, rerenderEditor, rerenderNav, fmtOpts, TONES, afterChange: t => afterChange(t) } };
+  window.Editor = { peekAccess, paintAccDot, accNew, render, click, undo, primeUndo, _: { curView, refreshPreview, rerenderEditor, rerenderNav, fmtOpts, TONES, afterChange: t => afterChange(t) } };
 })();

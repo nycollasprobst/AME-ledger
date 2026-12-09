@@ -1346,3 +1346,12 @@ body[data-auth=out] .qs-b { display: none; }
 .late-d.down { color: var(--green); }
 .late-vs { font-size: 13px; color: var(--ink-2); }
 .vb-late + .vb-kpis, .vb-late { margin-bottom: 0; }
+
+/* ---------- login novo: aviso em "Quem tem acesso" e no botão Developer ---------- */
+.acc-new { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 2px 7px 2px 6px; border-radius: 999px; background: color-mix(in srgb, #2fc26b 16%, transparent); color: var(--ink); font-size: 11px; font-weight: 700; }
+.acc-new::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #2fc26b; box-shadow: 0 0 0 3px rgb(47 194 107 / .22); animation: blink 1.6s ease-in-out infinite; }
+.mode button.has-new { position: relative; }
+.mode button.has-new::after { content: ''; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #2fc26b; box-shadow: 0 0 0 2px #000; animation: blink 1.6s ease-in-out infinite; }
+.grid tr.acc-fresh td { background: color-mix(in srgb, #2fc26b 9%, var(--panel)); }
+.tag.new { background: #2fc26b; color: #fff; border-color: #2fc26b; }
+@media (prefers-reduced-motion: reduce) { .acc-new::before, .mode button.has-new::after { animation: blink 2.4s ease-in-out infinite !important; } }

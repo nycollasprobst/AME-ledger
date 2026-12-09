@@ -680,6 +680,7 @@
   function renderTabs() {
     paintFavicon();
     const ms = $('#mode-sw'); if (ms) ms.hidden = !(S.ready && S.isDev);
+    if (S.ready && S.devOk && window.Editor && window.Editor.peekAccess) { window.Editor.paintAccDot(); window.Editor.peekAccess(); }
     const el = $('#trk'); if (!el) return;
     const cur = trackers().find(x => x.id === S.tid);
     if (cur && !S.snap[cur.id]) markSeen(cur);
