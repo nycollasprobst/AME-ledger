@@ -357,10 +357,19 @@
       saving: ['wait', 'Saving…'], error: ['bad', 'Save failed. Retry'],
       conflict: ['bad', 'Settings changed elsewhere. Reload the page'], local: ['local', (window.APP_CONFIG || {}).DEMO_DATA ? 'Preview with sample data' : 'Local mode (no Apps Script)']
     };
-    const [cls, txt] = map[S.save] || map.idle;
+    let st = S.save;
+    if (st === 'idle' || !st) {
+      const busy = !S.ready || Object.keys(S.loading || {}).some(k => S.loading[k]);
+      st = S.connErr ? 'offline' : busy ? 'connecting' : 'idle';
+    }
+    map.connecting = ['conn', 'Connecting…'];
+    map.offline = ['bad', 'Not connected'];
+    map.idle = ['live', 'Connected'];
+    const [cls, txt] = map[st] || map.idle;
     el.className = 'sync ' + cls;
     el.textContent = txt;
     el.disabled = S.save !== 'error';
+    el.setAttribute('aria-live', 'polite');
   }
   window.addEventListener('pagehide', () => { if (S.save === 'pending') { clearTimeout(S.saveTimer); A.saveConfig(S.cfg, S.ver, true).catch(() => {}); } });
   window.addEventListener('beforeunload', e => { if (S.save === 'pending' || S.save === 'saving') { e.preventDefault(); e.returnValue = ''; } });
@@ -404,6 +413,7 @@
       S.ready = true;
     } catch (e) {
       if (e.message === 'login') return renderLogin('email');
+      S.connErr = true; paintSync();
       $('#main').innerHTML = `<div class="state"><h2>Could not reach the Apps Script</h2><p>${esc(e.message)}. Check the URL in <code>js/config.js</code> and that the deployment is set to "Anyone".</p><button class="btn primary" data-act="reload">Try again</button></div>`;
       return;
     }
@@ -420,7 +430,7 @@
 
   async function ensureData(tid, force) {
     if (!force && (S.data[tid] || S.loading[tid] || S.snap[tid])) return;
-    S.loading[tid] = true; S.loadErr[tid] = null;
+    S.loading[tid] = true; S.loadErr[tid] = null; paintSync();
     try {
       const d = await A.loadData(tid);
       d._v = Date.now(); d.notes = d.notes || {};
@@ -430,7 +440,7 @@
       if (e.message === 'login') { S.loading[tid] = false; return renderLogin('email'); }
       S.loadErr[tid] = e.message;
     }
-    S.loading[tid] = false;
+    S.loading[tid] = false; paintSync();
     if (tid === S.tid) render(); else renderTabs();
     const tr2 = T(tid);
     if (tr2 && S.devOk && window.Hist && S.data[tid]) window.Hist.ensureCurrent(tr2);

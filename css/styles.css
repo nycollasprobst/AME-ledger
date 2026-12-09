@@ -65,11 +65,18 @@ code { font-size: 13px; background: var(--panel-2); padding: 1px 5px; border-rad
 .trk-dot { display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; vertical-align: 2px; }
 .trk-dot.due { background: var(--red); box-shadow: 0 0 0 3px rgb(255 90 78 / .22); }
 .trk-dot.new { background: #2fc26b; box-shadow: 0 0 0 3px rgb(47 194 107 / .22); }
+.trk-dot { animation: blink 1.6s ease-in-out infinite; }
 .trk-new { color: #6fdc9b; }
 .top-r { display: flex; align-items: center; gap: 14px; }
 .sync { display: flex; align-items: center; gap: 7px; border: 0; background: none; color: #b8c1c8; font-size: 13px; white-space: nowrap; padding: 6px 0; }
 .sync::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #5d666e; }
 .sync.ok::before { background: #43c46d; }
+.sync.live { color: #b5e3c4; }
+.sync.live::before { background: #7fd49a; }
+.sync.conn { color: #f2cf7a; animation: sync-text 1.4s ease-in-out infinite; }
+.sync.conn::before { background: #f2c14e; box-shadow: 0 0 0 3px rgb(242 193 78 / .22); animation: blink 1.4s ease-in-out infinite; }
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .15; } }
+@keyframes sync-text { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
 .sync.wait::before { background: #f2b154; }
 .sync.bad { color: #ffb4ad; }
 .sync.bad::before { background: var(--red); }
@@ -957,3 +964,9 @@ td.rk.up-rk { color: var(--red); } td.rk.down-rk { color: var(--green); }
 .qs-none { padding: 18px 12px; color: var(--ink-2); font-size: 13.5px; }
 .qs-ft { margin: 0; padding: 8px 14px; border-top: 1px solid var(--rule-2); font-size: 12px; color: var(--ink-2); }
 tr.qs-hit td { background: var(--blue-bg) !important; transition: background .4s; }
+
+/* Piscar suave dos indicadores de estado: só opacidade, sem movimento; continua mesmo com animações reduzidas, mais lento. */
+@media (prefers-reduced-motion: reduce) {
+  .trk-dot, .sync.conn::before { animation: blink 2.4s ease-in-out infinite !important; }
+  .sync.conn { animation: sync-text 2.4s ease-in-out infinite !important; }
+}
