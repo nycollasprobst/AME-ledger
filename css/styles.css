@@ -53,6 +53,13 @@ code { font-size: 13px; background: var(--panel-2); padding: 1px 5px; border-rad
 }
 .brand { display: flex; align-items: center; gap: 10px; font: 700 17px/1 var(--f-disp); letter-spacing: -0.01em; white-space: nowrap; }
 .mark { width: 18px; height: 18px; background: conic-gradient(#fff 0 25%, #000 0 50%, #fff 0 75%, var(--red) 0); border: 1.5px solid #fff; border-radius: 50%; }
+/* Logo: meia-volta (180°) a cada 5 s; a parte vermelha desce, depois volta para cima. */
+.mark { animation: mark-turn 10s cubic-bezier(.65, 0, .35, 1) infinite; }
+@keyframes mark-turn {
+  0%, 42% { transform: rotate(0deg); }
+  50%, 92% { transform: rotate(180deg); }
+  100% { transform: rotate(360deg); }
+}
 .trk { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .trk-b {
   display: grid; align-content: center; gap: 1px; padding: 0 18px; border: 0; background: none; color: #8d979f; text-align: left;
