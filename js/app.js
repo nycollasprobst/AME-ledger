@@ -715,6 +715,7 @@
           <p class="t-blurb">${esc(t.blurb || '')}</p>
         </div>
         <div class="t-meta">
+          ${S.mode !== 'dev' ? `<button class="pres-b" data-act="present" title="Presentation mode (P)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1"/><path d="M8 11v2.5M5 14h6"/></svg><span>Present</span></button>` : ''}
           ${S.mode !== 'dev' && window.Hist ? `<div class="t-nav" role="group" aria-label="Show"><button data-act="page" data-p="latest" class="${S.page[t.id] !== 'history' && !S.snap[t.id] ? 'on' : ''}">Latest</button><button data-act="page" data-p="history" class="${S.page[t.id] === 'history' || S.snap[t.id] ? 'on' : ''}">History</button></div>` : ''}
           <p class="t-when">${meta}</p>
           ${isDev() ? `<button class="btn primary" data-act="upload">Enviar arquivo do ${esc(t.name)}</button><button class="btn ghost" data-act="ntf-open">Avisar por e-mail</button>` + (t.suppFiles || []).map(f => `<button class="btn ghost" data-act="supp" data-id="${esc(f.id)}">Enviar ${esc(f.name)}</button>`).join('') : ''}
@@ -751,7 +752,7 @@
     const vm = /^(\d{4})\.(\d\d)\.(\d\d)-(\d\d)(\d\d)$/.exec(window.APP_VERSION || '');
     const vd = vm ? new Date(+vm[1], vm[2] - 1, +vm[3], +vm[4], +vm[5]) : null;
     const ver = `<span class="pf-v"${window.APP_VERSION ? ` title="Site version ${esc(window.APP_VERSION)}"` : ''}>AME Ledger${vd ? ', site updated ' + esc(vd.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : ''}</span>`;
-    return `<footer class="pfoot">${bits.length ? `<span class="pf-src">${bits.join(', ')}</span>` : '<span></span>'}${ver}</footer>`;
+    return `<footer class="pfoot">${bits.length ? `<span class="pf-src">${bits.join(', ')}</span>` : '<span></span>'}<span class="pf-r"><button class="link pf-k" data-act="keys">Keyboard shortcuts <kbd>?</kbd></button>${ver}</span></footer>`;
   }
 
   function renderViewer(t) {
@@ -762,7 +763,7 @@
     const d = S.data[t.id];
     let body;
     if (!views.length) body = `<div class="state"><h2>No published tables</h2><p>${S.devOk ? 'Build the first one in Developer mode.' : 'The tables for this tracker are still being set up.'}</p>${S.devOk ? '<button class="btn primary" data-act="mode" data-m="dev">Open Developer mode</button>' : ''}</div>`;
-    else if (!d) body = A.LS.get('razao.skel') === '1' ? skeleton() : `<div class="state"><div class="spin"></div><p>Loading data…</p></div>`;
+    else if (!d) body = skeleton();
     else if (!(d.sources || []).length) body = `<div class="state"><h2>No data yet</h2><p>${S.devOk ? 'Upload the raw ' + esc(t.name) + ' file in Developer mode to fill the tables.' : 'This week\'s file has not been uploaded yet.'}</p>${S.devOk ? '<button class="btn primary" data-act="mode" data-m="dev">Open Developer mode</button>' : ''}</div>`;
     else body = viewShell(t, v, false);
     $('#main').innerHTML = `
@@ -855,8 +856,8 @@
     const kp = (v.kpis || []).filter(k => k.agg);
     root.querySelector('.vb-kpis').innerHTML = kp.length ? kpiBand(kp, rows, typeOf, meta, ref, v) : '';
     root.querySelector('.vb-kpis').hidden = !kp.length;
-    if (kp.length) countUp(root.querySelector('.vb-kpis'));
     root.querySelector('.vb-table').innerHTML = v.type === 'pivot' ? pivotTable(t, v, rows, typeOf, meta) : listTable(t, v, rows, typeOf, meta);
+    freeze(root.querySelector('.vb-table'));
   }
 
   function kpiRaw(k, rows, typeOf, ref, pickSel) {
@@ -866,37 +867,7 @@
     return { val: E.aggregate(rs, k.agg, k.col), fmt: k.fmt && k.fmt !== 'auto' ? k.fmt : defFmt(typeOf(k.col), k.agg) };
   }
   function kpiValue(k, rows, typeOf, ref, pickSel) { const r = kpiRaw(k, rows, typeOf, ref, pickSel); return fv(r.val, r.fmt, 'number'); }
-  /** Número do indicador com os dados para a contagem animada (data-cu = valor final, data-cf = formato). */
-  function kpiNum(k, rows, typeOf, ref, pickSel, key) {
-    const r = kpiRaw(k, rows, typeOf, ref, pickSel);
-    const txt = esc(fv(r.val, r.fmt, 'number'));
-    return typeof r.val === 'number' && isFinite(r.val) ? `<strong data-cu="${r.val}" data-cf="${esc(r.fmt)}" data-ck="${esc(key)}">${txt}</strong>` : `<strong>${txt}</strong>`;
-  }
-  /** Conta do valor anterior (ou de zero, na primeira vez) até o novo: 2 s, ou 3,5 s acima de 10 milhões. */
-  const cuLast = new Map();
-  function countUp(root) {
-    const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    (root || document).querySelectorAll('[data-cu]').forEach(el => {
-      const to = Number(el.dataset.cu), fmt = el.dataset.cf, key = el.dataset.ck;
-      const from = cuLast.has(key) ? cuLast.get(key) : 0;
-      cuLast.set(key, to);
-      if (still || from === to || !isFinite(to)) return;
-      const dur = Math.abs(to) > 10e6 ? 3500 : 2000;
-      const dec = /^(num2|eur|usd|brl|pct|usda)$/.test(fmt) || !Number.isInteger(to);
-      const t0 = performance.now();
-      el.classList.add('cu-run');
-      const step = now => {
-        if (!el.isConnected) return;
-        const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 4);
-        let x = from + (to - from) * e;
-        if (!dec) x = Math.round(x);
-        el.textContent = fv(p >= 1 ? to : x, fmt, 'number');
-        if (p < 1) requestAnimationFrame(step); else el.classList.remove('cu-run');
-      };
-      el.textContent = fv(from, fmt, 'number');
-      requestAnimationFrame(step);
-    });
-  }
+  function kpiNum(k, rows, typeOf, ref, pickSel) { return `<strong>${esc(kpiValue(k, rows, typeOf, ref, pickSel))}</strong>`; }
   /** Opções do filtro do indicador, na ordem das colunas da tabela quando ela usa a mesma coluna. */
   function kpiOpts(k, rows, v) {
     const vals = E.distinct(rows, k.pick, 200).map(x => x.value);
@@ -947,6 +918,49 @@
       }
     }
     return { cell, row };
+  }
+
+  /** Colunas fixas ao rolar para o lado: as primeiras colunas de texto (até 3), ou o que estiver definido na tabela. */
+  function fzList(v, cols, numeric) {
+    if (v.freeze !== undefined && v.freeze !== '' && v.freeze !== null) return Number(v.freeze) || 0;
+    let n = 0; while (n < cols.length && n < 3 && !numeric(cols[n])) n++;
+    return n;
+  }
+  function fzPivot(v, lead) {
+    if (v.freeze !== undefined && v.freeze !== '' && v.freeze !== null) return Math.min(Number(v.freeze) || 0, lead);
+    return Math.min(lead, 3);
+  }
+  /** Prende as colunas marcadas em data-fz à esquerda (position: sticky), medindo onde cada uma começa. */
+  function freeze(box) {
+    const tbl = box && box.querySelector('table.grid[data-fz]');
+    if (!tbl) return;
+    const wrap = tbl.parentElement;
+    tbl.querySelectorAll('.fz').forEach(c => { c.classList.remove('fz', 'fz-last'); c.style.left = ''; });
+    let n = Number(tbl.dataset.fz) || 0;
+    const ref = n && [...(tbl.tBodies[0] ? tbl.tBodies[0].rows : [])].find(r => r.cells.length >= n && ![...r.cells].some(c => c.colSpan > 1));
+    if (!ref) return;
+    const tb = tbl.getBoundingClientRect(), z = tb.width / (tbl.offsetWidth || tb.width || 1); // z: zoom do modo apresentação
+    const rect = c => { const r = c.getBoundingClientRect(); return [(r.left - tb.left) / z, (r.right - tb.left) / z]; };
+    const cells = [...ref.cells];
+    while (n > 0 && rect(cells[n - 1])[1] > wrap.clientWidth * 0.6) n--;
+    if (!n) return;
+    const edge = rect(cells[n - 1])[1];
+    for (const row of tbl.rows) {
+      for (const c of row.cells) {
+        const [l, r] = rect(c);
+        if (l >= edge - 2) break;
+        if (r <= edge + 2) {
+          c.classList.add('fz'); c.style.left = Math.round(l) + 'px';
+          if (Math.abs(r - edge) <= 2) c.classList.add('fz-last');
+        }
+      }
+    }
+    if (!wrap._fz) {
+      wrap._fz = true;
+      wrap.addEventListener('scroll', () => wrap.classList.toggle('scx', wrap.scrollLeft > 2), { passive: true });
+      if (window.ResizeObserver) { let w = wrap.clientWidth; new ResizeObserver(() => { if (Math.abs(wrap.clientWidth - w) > 4) { w = wrap.clientWidth; freeze(wrap.parentElement); } }).observe(wrap); }
+    }
+    wrap.classList.toggle('scx', wrap.scrollLeft > 2);
   }
 
   function listTable(t, v, rows, typeOf, meta) {
@@ -1012,7 +1026,7 @@
       ? `<div class="more"><span>Showing ${nInt(shown)} of ${nInt(rows.length)} rows ${hfNote(v)}</span><button class="btn ghost sm" data-act="more">Show 500 more</button></div>`
       : `<div class="more"><span>${nInt(rows.length)} rows ${hfNote(v)}</span></div>`;
     return `
-      <div class="tbl-wrap"><table class="grid">
+      <div class="tbl-wrap"><table class="grid" data-fz="${fzList(v, cols, c => isNum(typeOf(c.col), fmtOf(c)) || typeOf(c.col) === 'date')}">
         <thead><tr>${cols.map(c => { const lb = c.label || labelOf(meta, c.col), ed = 'lc:' + c.col; return `<th class="${isNum(typeOf(c.col), fmtOf(c)) || typeOf(c.col) === 'date' ? 'num' : ''}" data-ed="${esc(ed)}"${wStyle(v, ed)}><div class="th-in"><button data-act="sort" data-col="${esc(c.col)}"><span class="th-l">${esc(lb)}</span>${sortMark(c)}</button>${hfBtn(v, c.col, lb)}</div></th>`; }).join('')}</tr></thead>
         <tbody>${body || `<tr><td colspan="${cols.length}" class="empty">No rows match the filters.</td></tr>`}</tbody>
         ${foot}
@@ -1181,7 +1195,7 @@
     }
     const groups = res.tree.filter(n => !n.other).length;
     return `
-      <div class="tbl-wrap"><table class="grid pivot${flat ? ' flat' : ''}${p.heat ? ' heatmap' : ''}">
+      <div class="tbl-wrap"><table class="grid pivot${flat ? ' flat' : ''}${p.heat ? ' heatmap' : ''}" data-fz="${fzPivot(v, flat ? sp.before.length + res.dims.length + sp.middle.length : 1)}">
         <thead>${head}</thead>
         <tbody>${body || `<tr><td colspan="99" class="empty">No rows match the filters.</td></tr>`}</tbody>
         ${foot}
@@ -1887,6 +1901,9 @@
         break;
       }
       case 'view-tab': S.vid[t.id] = el.dataset.id; render(); break;
+      case 'present': present(!document.body.classList.contains('present')); break;
+      case 'pres-step': stepView(Number(el.dataset.d)); break;
+      case 'keys': showKeys(); break;
       case 'retry-save': saveNow(); break;
       case 'signout': signOut(); break;
       case 'modal-close': closeModal(); break;
@@ -1990,6 +2007,74 @@
   window.addEventListener('resize', () => placeHf());
   document.addEventListener('scroll', e => { if (!(e.target.closest && e.target.closest('#hf-pop'))) placeHf(); }, true);
   window.addEventListener('hashchange', () => { const h = location.hash.replace('#', ''); if (S.ready && T(h) && h !== S.tid) { S.tid = h; render(); } });
+
+  // ================= modo apresentação =================
+  function present(on) {
+    document.body.classList.toggle('present', on);
+    let bar = $('#pres-bar');
+    if (on) {
+      if (S.mode === 'dev') setMode('view');
+      if (!bar) { bar = document.createElement('div'); bar.id = 'pres-bar'; bar.className = 'pres-bar'; document.body.appendChild(bar); }
+      paintPresBar();
+      const de = document.documentElement;
+      if (de.requestFullscreen && !document.fullscreenElement) de.requestFullscreen().catch(() => {});
+      window.scrollTo({ top: 0 });
+    } else {
+      if (bar) bar.remove();
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    }
+    $$('.vb-table').forEach(b => freeze(b));
+  }
+  function paintPresBar() {
+    const bar = $('#pres-bar'); if (!bar) return;
+    const t = T(), views = t.views.filter(v => v.published), i = views.findIndex(v => v.id === S.vid[t.id]);
+    bar.innerHTML = `<button data-act="pres-step" data-d="-1" aria-label="Previous tab" title="Previous tab (←)">‹</button><span>${esc(t.name)} · ${esc(views[i] ? views[i].name : '')}</span><button data-act="pres-step" data-d="1" aria-label="Next tab" title="Next tab (→)">›</button><button class="pres-x" data-act="present">Exit <kbd>Esc</kbd></button>`;
+  }
+  function stepView(d) {
+    const t = T(), views = t.views.filter(v => v.published);
+    if (views.length < 2) return;
+    const i = Math.max(0, views.findIndex(v => v.id === S.vid[t.id]));
+    S.vid[t.id] = views[(i + d + views.length) % views.length].id;
+    render(); paintPresBar();
+  }
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('present')) present(false); });
+
+  // ================= atalhos de teclado =================
+  // [rótulo, [combinação, combinação…]]; cada combinação é a lista de teclas apertadas juntas
+  const KEYS = [
+    ['Search customers, tickets and tabs', [['Ctrl', 'K']]],
+    ['Search in the current table', [['/']]],
+    ['Previous / next tab', [['['], [']']]],
+    ['Switch report (Weekly AR, EBs)', [['1'], ['2']]],
+    ['Presentation mode', [['P']]],
+    ['Light / dark theme', [['T']]],
+    ['Close a window or menu', [['Esc']]],
+    ['Show this list', [['?']]],
+  ];
+  const KEYS_DEV = [
+    ['Undo / redo (Developer)', [['Ctrl', 'Z'], ['Ctrl', 'Y']]],
+    ['Save changes now (Developer)', [['Ctrl', 'S']]],
+  ];
+  function showKeys() {
+    const rows = [...KEYS, ...(S.devOk ? KEYS_DEV : [])].map(([l, cs]) => `<tr><td>${esc(l)}</td><td class="k-keys">${cs.map(c => c.map(x => `<kbd>${esc(x)}</kbd>`).join('<i>+</i>')).join('<span>/</span>')}</td></tr>`);
+    modal(`<h2>Keyboard shortcuts</h2><table class="keys-t"><tbody>${rows.join('')}</tbody></table><p class="hint">In the search window, ↑ ↓ choose and Enter opens. In presentation mode, ← → change the tab. Shortcuts with a single key work when you are not typing in a field.</p><div class="m-actions"><button class="btn primary" data-act="modal-close" autofocus>Close</button></div>`);
+  }
+  const typing = el => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  document.addEventListener('keydown', e => {
+    if (!S.ready) return;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's' && S.mode === 'dev' && S.devOk) { e.preventDefault(); clearTimeout(S.saveTimer); saveNow(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || !$('#modal-root').hidden || $('#qs')) return;
+    const pres = document.body.classList.contains('present');
+    const k = e.key;
+    if (k === '?') { e.preventDefault(); showKeys(); }
+    else if (k === '/') { const i = $('.vb [data-act=search]'); if (i) { e.preventDefault(); i.focus(); i.select(); } }
+    else if (k === '[' || (pres && k === 'ArrowLeft')) { e.preventDefault(); stepView(-1); }
+    else if (k === ']' || (pres && k === 'ArrowRight')) { e.preventDefault(); stepView(1); }
+    else if (k.toLowerCase() === 'p' && !e.shiftKey) { e.preventDefault(); present(!pres); }
+    else if (k.toLowerCase() === 't' && !e.shiftKey) { const dark = document.documentElement.dataset.theme === 'dark'; const b = $(`[data-act=theme][data-th=${dark ? 'light' : 'dark'}]`); if (b) b.click(); }
+    else if (/^[1-9]$/.test(k)) { const tr = trackers()[Number(k) - 1]; const b = tr && $(`[data-act=tracker][data-id="${CSS.escape(tr.id)}"]`); if (b) { b.click(); if (pres) setTimeout(paintPresBar, 50); } }
+    else if (k === 'Escape' && pres) present(false);
+  });
 
   window.App = {
     S, E, A, $, $$, esc, uid, T, viewOf, isIgnored, trackers, locale, normView, sourcesOf, srcData, columnsOf, metaMap, labelOf, colTypes,

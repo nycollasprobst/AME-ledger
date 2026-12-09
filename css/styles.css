@@ -1034,3 +1034,41 @@ tr.qs-hit td { background: var(--blue-bg) !important; transition: background .4s
   .qs-b kbd { display: none; }
   .theme button span { display: none; }
 }
+
+/* ---------- colunas fixas ---------- */
+.grid td.fz, .grid th.fz { position: sticky; z-index: 1; }
+:where(.grid) td.fz { background: var(--panel); }
+.grid thead th.fz { z-index: 4; }
+.grid tfoot td.fz { z-index: 4; }
+.grid .fz-last { box-shadow: inset -1px 0 0 var(--rule); }
+.tbl-wrap.scx .fz-last { box-shadow: inset -1px 0 0 var(--rule), 8px 0 10px -6px rgb(0 0 0 / .22); clip-path: inset(0 -16px 0 0); }
+.grid thead th.fz-last { box-shadow: inset -1px 0 0 #333; }
+
+/* ---------- modo apresentação ---------- */
+.pres-b { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--rule); border-radius: 4px; background: var(--panel); color: var(--ink); padding: 7px 11px; font: 600 13px/1 var(--f-ui); cursor: pointer; }
+.pres-b:hover { border-color: var(--ink); }
+.pres-b svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+body.present .top, body.present .t-meta, body.present .upd, body.present .ntf-box, body.present .pfoot, body.present .tool-btns, body.present .vb-chg { display: none !important; }
+body.present .page { zoom: 1.15; padding-top: 18px; padding-bottom: 80px; }
+body.present .tbl-wrap { max-height: calc(100vh / 1.15 - 300px); }
+.pres-bar { position: fixed; z-index: 120; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 999px; background: #000; color: #fff; font-size: 13px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); opacity: .35; transition: opacity .2s ease; }
+.pres-bar:hover, .pres-bar:focus-within { opacity: 1; }
+.pres-bar > span { padding: 0 8px; white-space: nowrap; }
+.pres-bar button { border: 0; border-radius: 999px; background: none; color: #fff; font: 600 16px/1 var(--f-ui); padding: 6px 11px; cursor: pointer; }
+.pres-bar button:hover { background: #222; }
+.pres-bar .pres-x { font-size: 12.5px; background: #fff; color: #000; display: inline-flex; gap: 6px; align-items: center; }
+.pres-bar .pres-x:hover { background: #e4e8eb; }
+.pres-bar kbd { font: inherit; font-size: 10.5px; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; opacity: .6; }
+
+/* ---------- atalhos ---------- */
+.keys-t { width: 100%; border-collapse: collapse; font-size: 14px; }
+.keys-t td { padding: 8px 0; border-bottom: 1px solid var(--rule-2); }
+.keys-t tr:last-child td { border-bottom: 0; }
+.k-keys { text-align: right; white-space: nowrap; }
+.k-keys i { font-style: normal; color: var(--ink-2); margin: 0 3px; }
+.k-keys span { color: var(--ink-2); margin: 0 6px; }
+kbd { font: 600 12px/1 var(--f-ui); }
+.keys-t kbd { display: inline-block; min-width: 22px; padding: 4px 6px; text-align: center; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; background: var(--panel-2); color: var(--ink); }
+.pf-r { display: inline-flex; align-items: baseline; gap: 18px; }
+.pf-k { font-size: 12px; color: var(--ink-2); }
+.pf-k kbd { font-size: 10.5px; border: 1px solid var(--rule); border-radius: 3px; padding: 1px 4px; margin-left: 3px; }
