@@ -1198,3 +1198,17 @@ kbd { font: 600 12px/1 var(--f-ui); }
 .btn.hp-open { width: 100%; justify-content: center; padding: 15px 18px; font-size: 15.5px; }
 .hc-bar { cursor: pointer; }
 .hp-chart .ch-dleg { max-width: 480px; }
+
+/* ---------- Developer: histórico ---------- */
+.hx-bar-f select { min-width: 280px; }
+.fld.inline { display: inline-flex; align-items: center; gap: 10px; }
+.hx-days { display: grid; gap: 12px; }
+.hx-day { gap: 8px; }
+.hx-dh { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.hx-dh h3::first-letter { text-transform: uppercase; }
+.hx-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.hx-it { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--rule-2); }
+.hx-time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.hx-file { display: grid; gap: 2px; min-width: 0; }
+.hx-file b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-file span { font-size: 12.5px; color: var(--ink-2); }

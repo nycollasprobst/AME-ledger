@@ -885,6 +885,7 @@
   const ADM = [
     ['report', 'Este report', 'nome, dia de atualização, textos'],
     ['mail', 'E-mails e lembretes', 'aviso de pronto e lembrete das 11:30'],
+    ['history', 'Histórico', 'ver e excluir reports guardados'],
     ['access', 'Quem tem acesso', 'quem pode entrar e quem está logado'],
     ['activity', 'Atividade', 'quem fez o quê, e quando'],
     ['health', 'Saúde do sistema', 'Apps Script, lembretes, limites'],
@@ -954,6 +955,50 @@
       </div>
     </div>`;
   }
+
+  // ----- histórico: ver e excluir -----
+  const HX = { month: 'all', busy: false };
+  function edHistory(t) {
+    const head = admHead('Histórico', 'Todos os reports guardados deste tracker. Exclua um envio ou um dia inteiro; o report que está valendo agora continua na página, só sai do histórico.', trkSwitch(t));
+    const h = A.S.hist[t.id];
+    if (A.A.isLocal) return `<div class="ed adm">${head}<p class="hint">O histórico fica no Apps Script; funciona quando a URL está configurada.</p></div>`;
+    if (!h || !h.entries) {
+      window.Hist.list(t).then(() => { if (S.edit.kind === 'history' && A.T().id === t.id) rerenderEditor(t); });
+      return `<div class="ed adm">${head}<div class="state small"><div class="spin"></div><p>Carregando…</p></div></div>`;
+    }
+    if (h.err) return `<div class="ed adm">${head}<p class="err">${h.err === 'update' ? 'O Apps Script ainda não tem o histórico. Cole o Code.gs novo e implante uma nova versão.' : 'Não consegui carregar: ' + esc(h.err)}</p></div>`;
+    const list = h.entries.slice().reverse();
+    if (!list.length) return `<div class="ed adm">${head}<p class="hint">Nenhum report guardado ainda.</p></div>`;
+    const dkey = e => { const d = new Date(e.uploadedAt); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    const mkey = e => dkey(e).slice(0, 7);
+    const months = [...new Set(list.map(mkey))];
+    if (HX.month !== 'all' && !months.includes(HX.month)) HX.month = 'all';
+    const shown = HX.month === 'all' ? list : list.filter(e => mkey(e) === HX.month);
+    const days = [];
+    shown.forEach(e => { const k = dkey(e); let g = days.find(x => x.k === k); if (!g) days.push(g = { k, items: [] }); g.items.push(e); });
+    const live = (A.S.live[t.id] || A.S.data[t.id] || {}).meta;
+    const isLive = e => live && live.uploadedAt === e.uploadedAt;
+    const mLabel = k => { const [y, m] = k.split('-'); return new Date(+y, +m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); };
+    const main = e => (e.summary || []).find(m => typeof m.value === 'number');
+    const row = e => {
+      const m = main(e), d = new Date(e.uploadedAt);
+      return `<li class="hx-it"><span class="hx-time">${esc(d.toLocaleTimeString(A.locale(), { hour: '2-digit', minute: '2-digit' }))}</span>
+        <span class="hx-file"><b>${esc(e.fileName || '')}</b><span>${A.nInt(e.rowCount || 0)} linhas${m ? ' · ' + esc(m.label) + ' ' + esc(A.fv(m.value, m.fmt, 'number')) : ''}</span></span>
+        ${isLive(e) ? '<span class="tag ok">valendo agora</span>' : '<span></span>'}
+        <button class="btn ghost sm danger" data-act="hx-del" data-ids="${esc(e.id)}"${HX.busy ? ' disabled' : ''}>Excluir</button></li>`;
+    };
+    return `<div class="ed adm">${head}
+      <div class="hx-bar-f"><label class="fld inline"><span class="fl">Mostrar</span><select data-act="hx-month"><option value="all">Todos os meses (${list.length} reports)</option>${months.map(k => `<option value="${k}"${k === HX.month ? ' selected' : ''}>${esc(mLabel(k))} (${list.filter(e => mkey(e) === k).length})</option>`).join('')}</select></label></div>
+      <div class="hx-days">${days.map(g => {
+        const d = new Date(g.items[0].uploadedAt);
+        return `<section class="adm-card hx-day"><header class="hx-dh"><div><h3>${esc(d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }))}</h3><p>${g.items.length} report${g.items.length > 1 ? 's' : ''} guardado${g.items.length > 1 ? 's' : ''} neste dia</p></div>
+          <button class="btn ghost sm danger" data-act="hx-del" data-day="${g.k}" data-ids="${esc(g.items.map(e => e.id).join(','))}"${HX.busy ? ' disabled' : ''}>Excluir o dia inteiro</button></header>
+          <ul class="hx-list">${g.items.map(row).join('')}</ul></section>`;
+      }).join('')}</div>
+    </div>`;
+  }
+
+  document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.act === 'hx-month') { HX.month = e.target.value; rerenderEditor(A.T()); } });
 
   // ----- cópia de segurança (arquivo) -----
   function edBackup() {
@@ -1179,6 +1224,7 @@
     if (k === 'mail') return edMail(t);
     if (k === 'health') return edHealth();
     if (k === 'backup') return edBackup();
+    if (k === 'history') return edHistory(t);
     if (k === 'prefs') return edPrefs();
     if (k === 'supp') return edSupp(t, objFor('supp', t));
     if (k === 'list') return edList(S.edit.id);
@@ -1322,6 +1368,22 @@
     switch (act) {
       case 'ed': S.edit = { kind: el.dataset.kind, id: el.dataset.id || null }; if (S.edit.kind === 'access') ACC = null; if (S.edit.kind === 'activity') ACT = null; if (S.edit.kind === 'mail') REM = null; if (S.edit.kind === 'health') HEALTH = null; render(t); break;
       case 'health-reload': HEALTH = null; render(t); break;
+      case 'hx-del': {
+        const ids = el.dataset.ids.split(',').filter(Boolean);
+        const h = A.S.hist[t.id], es = (h.entries || []).filter(e => ids.includes(e.id));
+        if (!es.length || HX.busy) return;
+        const d = new Date(es[0].uploadedAt).toLocaleDateString('pt-BR');
+        const live = (A.S.live[t.id] || A.S.data[t.id] || {}).meta;
+        const hasLive = live && es.some(e => e.uploadedAt === live.uploadedAt);
+        const msg = (es.length > 1 ? `Excluir do histórico os ${es.length} reports de ${d}` : `Excluir do histórico o report de ${d} (${es[0].fileName})`) +
+          `? Isso não pode ser desfeito.${hasLive ? ' O report que está valendo agora continua na página; ele só sai do histórico.' : ''}`;
+        if (!(await A.confirmDlg(msg, el.dataset.day ? 'Excluir o dia' : 'Excluir', true))) return;
+        HX.busy = true; rerenderEditor(t);
+        try { const n = await window.Hist.remove(t, ids); A.toast(n > 1 ? `${n} reports excluídos do histórico.` : 'Report excluído do histórico.'); }
+        catch (x) { A.toast('Não consegui excluir: ' + x.message, true); await window.Hist.list(t, true); }
+        HX.busy = false; rerenderEditor(t);
+        break;
+      }
       case 'bk-down': bkFile(); break;
       case 'bk-cancel': BK = null; rerenderEditor(t); break;
       case 'bk-apply': {

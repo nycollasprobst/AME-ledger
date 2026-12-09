@@ -477,5 +477,17 @@
     const t = A.T(); S.hist[t.id].metric = e.target.value; render(t);
   });
 
-  window.Hist = { render, banner, afterUpload, backfill, restoreAll, click, pack, unpack, ensureCurrent, summary: computeSummary, list: loadList, open: openSnapshot };
+  /** Exclui reports do histórico (Developer → Histórico). Devolve quantos saíram. */
+  async function remove(t, ids) {
+    let n = 0;
+    for (const id of ids) {
+      await API.archiveDelete(t.id, id);
+      n++;
+      delete S.snapD[id]; delete S.snapP[id];
+      if (S.snap[t.id] && S.snap[t.id].id === id) delete S.snap[t.id];
+    }
+    await loadList(t, true);
+    return n;
+  }
+  window.Hist = { render, banner, afterUpload, backfill, restoreAll, click, pack, unpack, ensureCurrent, summary: computeSummary, list: loadList, open: openSnapshot, remove };
 })();

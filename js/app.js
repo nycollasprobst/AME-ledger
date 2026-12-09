@@ -1954,7 +1954,7 @@
     const vb = el.closest('.vb'), v = vb && t ? viewOf(t, vb.dataset.vid) : null;
     switch (act) {
       case 'reload': location.reload(); break;
-      case 'tracker': S.tid = el.dataset.id; A.LS.set('razao.tracker', S.tid); history.replaceState(null, '', '#' + S.tid); if (!['report', 'mail', 'access', 'activity', 'health', 'backup', 'prefs'].includes(S.edit.kind)) S.edit = { kind: 'view', id: null }; render(); break;
+      case 'tracker': S.tid = el.dataset.id; A.LS.set('razao.tracker', S.tid); history.replaceState(null, '', '#' + S.tid); if (!['report', 'mail', 'history', 'access', 'activity', 'health', 'backup', 'prefs'].includes(S.edit.kind)) S.edit = { kind: 'view', id: null }; render(); break;
       case 'mode': setMode(el.dataset.m); break;
       case 'qs': if (window.QuickSearch) window.QuickSearch.open(); break;
       case 'theme': {
