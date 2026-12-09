@@ -148,6 +148,7 @@
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });
       t.schema = t.schema || {}; t.typeOverrides = t.typeOverrides || {};
       t.notify = t.notify || { to: '', cc: '', note: '' };
+      t.reminder = t.reminder || { on: true, time: '11:30', to: '' };
       if (!t.headerRow) t.headerRow = t.id === 'ebs' ? 3 : 1;
       if (!t.ignoreSheets) t.ignoreSheets = t.id === 'ar' ? ['Fusion'] : [];
       if (t.updateDay === undefined) t.updateDay = t.id === 'ar' ? 1 : t.id === 'ebs' ? 5 : '';
@@ -559,6 +560,7 @@
         <div class="top-r">
           <button class="sync" id="sync" data-act="retry-save" disabled></button>
           ${A.email && !A.isLocal ? `<span class="who" title="Signed in as ${esc(A.email)}">${esc(A.email)}</span><button class="link inv" data-act="signout">Sign out</button>` : ''}
+          <button class="qs-b" data-act="qs" title="Search customers, tickets and tabs (Ctrl+K)"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
           ${themeBtn()}
           <div class="mode" role="group" aria-label="Mode">
             <button data-act="mode" data-m="view">Reader</button>
@@ -1566,18 +1568,43 @@
             ${added.length ? `<span class="tag" title="${esc(added.join(', '))}">${added.length} coluna(s) nova(s)</span>` : ''}</td>
       </tr>`;
     }).join('');
+    const ck = window.Checks ? window.Checks.check(t, sheets, file) : { items: [] };
     box.innerHTML = `
       <table class="grid up-tbl"><thead><tr><th>Aba</th><th class="num">Cabeçalho na linha</th><th class="num">Linhas</th><th class="num">Colunas</th><th>Comparação com o último arquivo</th></tr></thead><tbody>${rowsHtml}</tbody></table>
       ${ignoredNote}${efErr}
       ${sheets.some(s => s.filtered) ? `<p class="m-sub">Filtro na entrada: só serão gravadas as linhas com <b>${esc(sheets.find(s => s.filtered).filtered)}</b>. As demais são descartadas.</p>` : ''}
       ${sheets.some(s => s.filtered && !s.rows.length) ? `<p class="err">Nenhuma linha passou pelo filtro de entrada. Confira se o arquivo é o certo antes de enviar.</p>` : ''}
+      <div id="up-checks">${window.Checks ? window.Checks.render(ck) : ''}</div>
       <p class="m-sub">Os dados atuais ficam guardados como "envio anterior" e podem ser restaurados. Comentários digitados continuam ligados a cada linha pela coluna-chave.</p>
       <label class="chk up-hist"><input type="checkbox" id="up-hist"> <span>Este arquivo é de uma semana anterior: guardar só no histórico, sem mudar os dados atuais</span></label>
       <div class="up-hist-d" hidden><label class="fld"><span class="fl">Data do report</span><input type="date" id="up-hist-date"></label></div>
       <div class="prog" hidden><div></div></div>
       <div class="m-actions"><button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" id="up-go">Enviar e atualizar o tracker</button></div>`;
     const hb = $('#up-hist');
-    hb.onchange = () => { $('.up-hist-d').hidden = !hb.checked; $('#up-go').textContent = hb.checked ? 'Guardar no histórico' : 'Enviar e atualizar o tracker'; };
+    const goLabel = () => hb.checked ? 'Guardar no histórico' : ck.items.some(x => x.level === 'bad') ? 'Enviar mesmo assim' : 'Enviar e atualizar o tracker';
+    $('#up-go').textContent = goLabel();
+    const pad = n => String(n).padStart(2, '0');
+    hb.onchange = () => {
+      $('.up-hist-d').hidden = !hb.checked; $('#up-go').textContent = goLabel();
+      const di = $('#up-hist-date'); if (hb.checked && ck.fileDate && !di.value) di.value = `${ck.fileDate.getFullYear()}-${pad(ck.fileDate.getMonth() + 1)}-${pad(ck.fileDate.getDate())}`;
+    };
+    // troca de nome de coluna em um clique (coluna renomeada no arquivo): vale quando o arquivo for enviado
+    const pend = [];
+    const applyRename = (tt, f) => {
+      window.Checks.renameColumn(tt, f.source, f.from, f.to);
+      const sc = tt.schema[f.source];
+      if (sc) { sc.columns = sc.columns.map(c => c === f.from ? f.to : c); if (sc.types && f.from in sc.types) { sc.types[f.to] = sc.types[f.from]; delete sc.types[f.from]; } }
+    };
+    const applyPending = () => { if (!pend.length) return; pend.forEach(f => applyRename(t, f)); pend.length = 0; dirty({ now: true }); };
+    $('#up-res').onclick = e => {
+      const b = e.target.closest('[data-act=up-fix]'); if (!b) return;
+      const it = ck.items[+b.dataset.i]; if (!it || !it.fix) return;
+      pend.push(it.fix);
+      const clone = JSON.parse(JSON.stringify(t)); pend.forEach(f => applyRename(clone, f));
+      ck.items = window.Checks.check(clone, sheets, file).items;
+      $('#up-checks').innerHTML = window.Checks.render(ck) + `<p class="m-sub">Ao enviar, ${pend.map(f => `"${esc(f.from)}" passa a ser "${esc(f.to)}"`).join(' e ')} em todas as tabelas, filtros e gráficos.</p>`;
+      $('#up-go').textContent = goLabel();
+    };
     $('#up-go').onclick = async () => {
       const pick = $$('#up-res input[data-sheet]').filter(x => x.checked && !x.disabled).map(x => sheets[+x.dataset.sheet]);
       if (!pick.length) return toast('Escolha pelo menos uma aba.', true);
@@ -1594,9 +1621,11 @@
         catch (e) { b2.disabled = false; b2.textContent = 'Tentar de novo'; toast('Não consegui guardar no histórico: ' + e.message, true); }
         return;
       }
+      applyPending(); // troca de nome de coluna, só quando o arquivo passa a ser o atual
       const btn = $('#up-go'); btn.disabled = true; btn.textContent = 'Enviando…';
       const prog = $('#up-res .prog'); prog.hidden = false;
       const meta = { fileName: file.name, uploadedAt: new Date().toISOString(), rowCount: pick.reduce((a, s) => a + s.rows.length, 0) };
+      if (ck.fileDate) meta.fileDate = ck.fileDate.toISOString();
       try {
         await A.upload(t.id, pick.map(s => ({ source: s.source, columns: s.columns, types: s.types, rows: s.rows })), meta, f => { prog.firstElementChild.style.width = Math.round(f * 100) + '%'; });
       } catch (e) {
@@ -1759,6 +1788,7 @@
       case 'reload': location.reload(); break;
       case 'tracker': S.tid = el.dataset.id; A.LS.set('razao.tracker', S.tid); history.replaceState(null, '', '#' + S.tid); S.edit = { kind: 'view', id: null }; render(); break;
       case 'mode': setMode(el.dataset.m); break;
+      case 'qs': if (window.QuickSearch) window.QuickSearch.open(); break;
       case 'theme': {
         const dark = el.dataset.th === 'dark';
         if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;

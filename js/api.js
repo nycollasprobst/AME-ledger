@@ -141,6 +141,10 @@
     },
 
     async getAccess() { if (this.isLocal) return { local: true }; return call('POST', { action: 'getAccess', key: this.devKey }); },
+    async activity(limit) { if (this.isLocal) return { items: [] }; return call('POST', { action: 'activity', key: this.devKey, limit }); },
+    async reminderStatus() { if (this.isLocal) return { local: true }; return call('POST', { action: 'reminderStatus', key: this.devKey }); },
+    async reminderSetup() { return call('POST', { action: 'reminderSetup', key: this.devKey }); },
+    async reminderTest(tracker) { return call('POST', { action: 'reminderTest', key: this.devKey, tracker }); },
     async saveAccess(emails) { return call('POST', { action: 'saveAccess', key: this.devKey, emails }); },
     async revokeEmail(email) { return call('POST', { action: 'revokeEmail', key: this.devKey, email }); },
 

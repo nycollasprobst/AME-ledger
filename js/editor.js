@@ -688,11 +688,68 @@
         fld('Cópia', inp('notify.cc', (t.notify || {}).cc, { ph: 'opcional' })) +
         `<div class="addrow"><button class="btn ghost" data-act="ntf-open">Ver e enviar o aviso agora</button></div>`,
         'Depois de cada arquivo novo, aparece no modo Developer uma caixa para enviar o aviso. Você vê o e-mail antes de mandar.')}</div>
+      <div data-obj="tracker">${sec('Lembrete se o report não for atualizado',
+        chk('reminder.on', (t.reminder || {}).on !== false, 'Mandar um e-mail de lembrete no dia de atualização') +
+        `<div class="crow"><span class="lead">se até</span>${inp('reminder.time', (t.reminder || {}).time || '11:30', { t: 'time' })}<span class="lead">o arquivo do dia não tiver sido enviado</span></div>` +
+        fld('Para', inp('reminder.to', (t.reminder || {}).to, { ph: 'vazio = administradores (ADMIN_EMAILS)' }), 'Separe vários com vírgula. Só endereços @orange.com.') +
+        remStatus(t),
+        'Funciona mesmo com o site fechado: o Apps Script confere a cada 15 minutos. Vale para os dois trackers, cada um no seu dia.')}</div>
       <div data-obj="settings">${sec('Formato dos números e datas', fld('Padrão', sel('locale', S.cfg.settings.locale, [['pt-BR', 'Brasil (1.234,56 e 08/12/2026)'], ['en-US', 'EUA (1,234.56 e 12/08/2026)'], ['en-GB', 'Reino Unido (1,234.56 e 08/12/2026)']], { rr: 1 })))}</div>
       ${sec('Cópia de segurança da configuração',
-        `<p class="hint">Todas as tabelas, filtros e colunas dos dois trackers num texto só. O Apps Script já guarda as últimas 50 versões na aba _history; isto é uma cópia extra.</p>
+        `<p class="hint">Todas as tabelas, filtros e colunas dos dois trackers num texto só. O Apps Script já guarda as últimas 20 versões na aba _history; isto é uma cópia extra.</p>
          <div class="addrow"><button class="btn ghost" data-act="export-config">Ver configuração</button><button class="btn ghost" data-act="import-config">Colar configuração</button></div>`)}
       ${sec('Sessão', `<div class="addrow"><button class="btn ghost" data-act="logout">${A.A.isLocal ? 'Ir para leitura' : 'Sair e esquecer a senha neste navegador'}</button></div>`)}
+    </div>`;
+  }
+
+  // ----- lembrete automático -----
+  let REM = null, remBusy = false;
+  async function loadRem(force) {
+    if ((REM && !force) || remBusy) return;
+    remBusy = true;
+    try { REM = await A.A.reminderStatus(); } catch (e) { REM = { error: e.message }; }
+    remBusy = false;
+    if (S.edit.kind === 'settings') rerenderEditor(A.T());
+  }
+  function remStatus(t) {
+    if (A.A.isLocal) return '<p class="hint">Os lembretes funcionam quando a URL do Apps Script está configurada.</p>';
+    if (!REM) { loadRem(); return '<p class="hint">Verificando os lembretes…</p>'; }
+    if (REM.error) return /Unknown action/i.test(REM.error) ? '<p class="err">O Apps Script ainda não tem os lembretes. Cole o Code.gs novo e implante uma nova versão.</p>' : `<p class="err">Não consegui verificar: ${esc(REM.error)}</p>`;
+    const last = (REM.sent || []).filter(x => x.key.indexOf(t.id + '_') === 0).pop();
+    return `<div class="rem-st ${REM.active ? 'on' : 'off'}"><b>${REM.active ? 'Lembretes automáticos ativos.' : 'Lembretes automáticos desligados no Apps Script.'}</b>
+      ${last ? `<span>Último lembrete do ${esc(t.name)}: ${esc(new Date(last.at).toLocaleString(A.locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</span>` : ''}
+      <div class="addrow">${REM.active ? '' : '<button class="btn primary sm" data-act="rem-setup">Ativar lembretes</button>'}<button class="btn ghost sm" data-act="rem-test">Mandar um lembrete de teste agora</button></div></div>`;
+  }
+
+  // ================= atividade =================
+  let ACT = null, actBusy = false;
+  const ACT_KINDS = [['', 'Tudo'], ['upload', 'Arquivos'], ['config', 'Configuração'], ['note', 'Comentários'], ['history', 'Histórico'], ['access', 'Acesso'], ['email', 'E-mails'], ['reminder', 'Lembretes'], ['signin', 'Entradas']];
+  async function loadAct(force) {
+    if ((ACT && !force) || actBusy) return;
+    actBusy = true;
+    try { ACT = await A.A.activity(500); } catch (e) { ACT = { error: e.message }; }
+    actBusy = false;
+    if (S.edit.kind === 'activity') render(A.T());
+  }
+  function edActivity() {
+    const head = `<div class="ed-head"><h2>Atividade</h2><div class="ed-acts"><button class="btn ghost sm" data-act="act-reload">Atualizar</button></div></div>`;
+    if (A.A.isLocal) return `<div class="ed">${head}<p class="hint">O registro de atividade funciona quando a URL do Apps Script está configurada.</p></div>`;
+    if (!ACT) { loadAct(); return `<div class="ed">${head}<div class="state small"><div class="spin"></div><p>Carregando…</p></div></div>`; }
+    if (ACT.error) return `<div class="ed">${head}<p class="err">${/Unknown action/i.test(ACT.error) ? 'O Apps Script ainda não tem o registro de atividade. Cole o Code.gs novo e implante uma nova versão.' : 'Não consegui carregar: ' + esc(ACT.error)}</p></div>`;
+    const kind = S.ui.actKind || '', q = (S.ui.actQ || '').toLowerCase();
+    const items = (ACT.items || []).filter(x => (!kind || x.action === kind) && (!q || (x.who + ' ' + x.detail).toLowerCase().includes(q)));
+    const L = Object.fromEntries(ACT_KINDS);
+    let lastDay = '';
+    const rows = items.slice(0, 400).map(x => {
+      const d = new Date(x.at), day = d.toLocaleDateString(A.locale(), { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+      const sep = day !== lastDay ? `<li class="act-day">${esc(day)}</li>` : ''; lastDay = day;
+      return sep + `<li class="act-it k-${esc(x.action)}"><span class="act-t">${esc(d.toLocaleTimeString(A.locale(), { hour: '2-digit', minute: '2-digit' }))}</span><span class="act-k">${esc(L[x.action] || x.action)}</span><span class="act-d"><b>${esc(x.who || 'Automático')}</b> ${esc(x.detail)}</span></li>`;
+    }).join('');
+    return `<div class="ed">${head}
+      <p class="hint">Quem enviou arquivos, mudou a configuração, editou comentários, mudou acessos e quando. As últimas 5.000 ações ficam guardadas na aba _activity da planilha.</p>
+      <div class="act-f"><div class="ch-pre">${ACT_KINDS.map(([k, l]) => `<button data-act="act-kind" data-k="${k}" class="${kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <input type="search" data-act="act-q" placeholder="Procurar pessoa ou detalhe" value="${esc(S.ui.actQ || '')}"></div>
+      ${items.length ? `<ol class="act-list">${rows}</ol>` : '<p class="hint">Nada encontrado.</p>'}
     </div>`;
   }
 
@@ -886,7 +943,8 @@
         ${Object.keys(S.cfg.lists || {}).map(id => { const L = S.cfg.lists[id]; return `<button class="nl${on('list', id)}" data-act="ed" data-kind="list" data-id="${esc(id)}"><span class="nl-t">${esc(L.name || id)}</span><span class="nl-m">${A.nInt((L.rows || []).length)} linhas, usada nos dois trackers</span></button>`; }).join('')}
       </div>
       <div class="nav-sec"><h3>Acesso</h3>
-        <button class="nl${on('access')}" data-act="ed" data-kind="access"><span class="nl-t">Quem tem acesso</span><span class="nl-m">quem pode entrar e ver os dados</span></button></div>
+        <button class="nl${on('access')}" data-act="ed" data-kind="access"><span class="nl-t">Quem tem acesso</span><span class="nl-m">quem pode entrar e ver os dados</span></button>
+        <button class="nl${on('activity')}" data-act="ed" data-kind="activity"><span class="nl-t">Atividade</span><span class="nl-m">quem fez o quê, e quando</span></button></div>
       <div class="nav-sec"><button class="nl${on('settings')}" data-act="ed" data-kind="settings"><span class="nl-t">Ajustes e cópia de segurança</span></button></div>`;
   }
 
@@ -906,6 +964,7 @@
     const k = S.edit.kind;
     if (k === 'list') return listPreview(S.edit.id);
     if (k === 'access') return accessPreview();
+    if (k === 'activity') return '';
     if (k === 'supp') { const f = objFor('supp', t); return f ? `<div class="pv-head"><h3>Dados com os valores trazidos</h3><span>${esc(f.source)}</span></div>${rawPreview(t, f.source, A.suppKey(f, (f.bring || [])[0] || ''))}` : ''; }
     if (k === 'view') {
       const v = curView(t);
@@ -923,6 +982,9 @@
 
   function render(t) {
     primeUndo();
+    // o endereço do site vai para a configuração, para os e-mails automáticos (lembretes) terem o link
+    const here = location.origin + location.pathname;
+    if (/^https?:/.test(location.href) && !A.A.isLocal && S.cfg.settings && S.cfg.settings.siteUrl !== here) { S.cfg.settings.siteUrl = here; A.dirty(); }
     if (S.edit.kind === 'view' && !curView(t)) S.edit.id = t.views[0] ? t.views[0].id : null;
     if (S.edit.kind === 'view' && !S.edit.id) S.edit.kind = 'file';
     if (['calc', 'manual', 'supp', 'list'].includes(S.edit.kind) && !objFor(S.edit.kind, t)) S.edit = { kind: 'file', id: null };
@@ -933,7 +995,7 @@
     main.innerHTML = `
       <div class="page dev-page">
         ${A.trackerHead(t)}
-        <div class="dev${S.edit.kind === 'list' ? ' wide-ed' : ''}${navMin() ? ' nav-min' : ''}">
+        <div class="dev${S.edit.kind === 'list' || S.edit.kind === 'activity' ? ' wide-ed' : ''}${navMin() ? ' nav-min' : ''}">
           <aside class="dev-nav" id="dev-nav">${nav(t)}</aside>
           <section class="dev-ed" id="dev-ed">${editorHtml(t)}</section>
           <section class="dev-pv" id="dev-pv">${previewHtml(t)}</section>
@@ -951,6 +1013,7 @@
     if (k === 'supp') return edSupp(t, objFor('supp', t));
     if (k === 'list') return edList(S.edit.id);
     if (k === 'access') return edAccess();
+    if (k === 'activity') return edActivity();
     return edFile(t);
   }
   function paintPreviewData(t) { if (S.edit.kind === 'view') { const v = curView(t); if (v) A.fillView(t, v); } }
@@ -1011,6 +1074,11 @@
       const r = +e.target.dataset.r, c = +e.target.dataset.c;
       L.rows[r][c] = e.target.value;
       S.listV = (S.listV || 0) + 1; A.dirty(); refreshPreview(A.T());
+      return;
+    }
+    if (e.target.dataset.act === 'act-q') {
+      S.ui.actQ = e.target.value; clearTimeout(window.__actT);
+      window.__actT = setTimeout(() => { rerenderEditor(A.T()); const i = $('[data-act=act-q]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250);
       return;
     }
     if (e.target.dataset.act === 'xf-search') {
@@ -1081,7 +1149,19 @@
     const box = el.closest('[data-obj]');
     const obj = box ? objFor(box.dataset.obj, t) : null;
     switch (act) {
-      case 'ed': S.edit = { kind: el.dataset.kind, id: el.dataset.id || null }; if (S.edit.kind === 'access') ACC = null; render(t); break;
+      case 'ed': S.edit = { kind: el.dataset.kind, id: el.dataset.id || null }; if (S.edit.kind === 'access') ACC = null; if (S.edit.kind === 'activity') ACT = null; if (S.edit.kind === 'settings') REM = null; render(t); break;
+      case 'act-reload': ACT = null; render(t); break;
+      case 'act-kind': S.ui.actKind = el.dataset.k; rerenderEditor(t); break;
+      case 'rem-setup': {
+        el.disabled = true; el.textContent = 'Ativando…';
+        try { await A.A.reminderSetup(); REM = null; A.toast('Lembretes ativados.'); } catch (e) { A.toast(/permission|autoriz|authoriz/i.test(e.message) ? 'O Apps Script pediu autorização: abra o editor do Apps Script e rode a função setupReminders uma vez.' : 'Não consegui ativar: ' + e.message, true); }
+        rerenderEditor(t); break;
+      }
+      case 'rem-test': {
+        el.disabled = true; el.textContent = 'Enviando…';
+        try { if (A.saveNow) await A.saveNow(); const r = await A.A.reminderTest(t.id); A.toast('Lembrete de teste enviado para ' + (r.to || []).join(', ') + '.'); } catch (e) { A.toast('Não consegui enviar: ' + e.message, true); }
+        el.disabled = false; el.textContent = 'Mandar um lembrete de teste agora'; break;
+      }
       case 'undo': undo(); break;
       case 'redo': redo(); break;
       case 'nav-min': S.ui.navMin = !navMin(); A.A.LS.set('razao.navmin', S.ui.navMin ? '1' : ''); render(t); break;
