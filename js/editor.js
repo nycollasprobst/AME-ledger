@@ -149,7 +149,25 @@
       ${sec('Filtros para o leitor', chipsEd('viewerFilters', v.viewerFilters, cols, meta), 'Viram menus acima dos gráficos.')}
     </div>`;
   }
+  function edOwners(t, v) {
+    v.owners = v.owners || { base: '', col: 'c:owner' };
+    const pivots = t.views.filter(x => x.type === 'pivot');
+    const cols = A.columnsOf(t, v.source).filter(c => c.type !== 'number');
+    return `<div class="ed" data-obj="view">
+      <div class="ed-head"><h2>${esc(v.name || 'Sem nome')}</h2>
+        <div class="ed-acts"><button class="btn ghost sm" data-act="dup-view">Duplicar</button><button class="btn ghost sm danger" data-act="del-view">Excluir</button></div></div>
+      ${sec('Geral',
+        fld('Nome da aba', inp('name', v.name, { nav: 1 })) +
+        fld('Descrição para o leitor', ta('description', v.description, { ph: 'Uma frase dizendo o que a aba mostra' })) +
+        chk('published', v.published, 'Publicada (aparece para os leitores)', { nav: 1 }))}
+      ${sec('Cartões',
+        fld('Um cartão para cada valor de', colSel('owners.col', v.owners.col, cols, { rr: 1 })) +
+        fld('Ao clicar, mostrar a tabela', sel('owners.base', v.owners.base, pivots.map(x => [x.id, x.name]), { rr: 1 }), 'A tabela aparece filtrada pela pessoa do cartão, com os mesmos destaques, filtros e exportação.'),
+        'Os cartões mostram o saldo, o acima de 90 dias e a mistura de aging de cada pessoa.')}
+    </div>`;
+  }
   function edDetail(t, v) {
+    if (v.type === 'owners') return edOwners(t, v);
     if (v.type === 'charts' || v.type === 'compare') return edCharts(t, v);
     const cols = A.columnsOf(t, v.source), meta = new Map(cols.map(c => [c.key, c]));
     const srcs = A.sourcesOf(t);
@@ -238,6 +256,7 @@
     return L(x.key);
   }
   function edExcel(t, v) {
+    if (v.type === 'owners') return edOwners(t, v);
     if (v.type === 'charts' || v.type === 'compare') return edCharts(t, v);
     const cols = A.columnsOf(t, v.source), meta = new Map(cols.map(c => [c.key, c]));
     const used = usedKeys(v);
@@ -848,7 +867,7 @@
     return `<button class="nav-hide" data-act="nav-min" title="Recolher o menu para ganhar espaço">‹ Recolher menu</button>
       <div class="nav-sec"><h3>Tabelas</h3>
         <ol class="nav-list">${t.views.map((v, i) => `<li class="${on('view', v.id)}">
-          <button class="nl" data-act="ed" data-kind="view" data-id="${esc(v.id)}"><span class="nl-t">${esc(v.name || 'Sem nome')}</span><span class="nl-m">${v.type === 'pivot' ? 'Resumo' : v.type === 'charts' ? 'Gráficos' : v.type === 'compare' ? 'Comparação' : 'Lista'}${v.published ? '' : '<span class="tag">Rascunho</span>'}</span></button>
+          <button class="nl" data-act="ed" data-kind="view" data-id="${esc(v.id)}"><span class="nl-t">${esc(v.name || 'Sem nome')}</span><span class="nl-m">${v.type === 'pivot' ? 'Resumo' : v.type === 'charts' ? 'Gráficos' : v.type === 'compare' ? 'Comparação' : v.type === 'owners' ? 'Por pessoa' : 'Lista'}${v.published ? '' : '<span class="tag">Rascunho</span>'}</span></button>
           <span class="mvb"><button class="ic" data-act="mv-view" data-i="${i}" data-d="-1" aria-label="Subir">↑</button><button class="ic" data-act="mv-view" data-i="${i}" data-d="1" aria-label="Descer">↓</button></span></li>`).join('')}
         </ol><button class="btn ghost sm" data-act="new-view">Nova tabela</button></div>
       <div class="nav-sec"><h3>Dados</h3>
@@ -893,7 +912,7 @@
       if (!v) return '';
       const d = S.data[t.id];
       const note = !d ? 'Carregando dados…' : !(d.sources || []).length ? 'Sem dados ainda: a tabela aparece vazia até o primeiro envio.' : v.published ? 'É assim que o leitor vê esta tabela.' : 'Rascunho: os leitores ainda não veem esta tabela.';
-      const tip = v.type === 'charts' || v.type === 'compare' ? '' : '<p class="pv-tip"><b>Edite direto na tabela:</b> dois cliques no título renomeia a coluna; botão direito abre formato, ordem, destaques e mais; arraste o título para mudar a ordem; puxe a borda do título para mudar a largura.</p>';
+      const tip = ['charts', 'compare', 'owners'].includes(v.type) ? '' : '<p class="pv-tip"><b>Edite direto na tabela:</b> dois cliques no título renomeia a coluna; botão direito abre formato, ordem, destaques e mais; arraste o título para mudar a ordem; puxe a borda do título para mudar a largura.</p>';
       return `<div class="pv-head"><h3>Prévia</h3><span>${esc(note)}</span></div>${tip}${A.viewShell(t, v, true)}`;
     }
     if (k === 'calc') { const c = objFor('calc', t); return c ? `<div class="pv-head"><h3>Dados com a coluna calculada</h3><span>${esc(c.source)}</span></div>${rawPreview(t, c.source, 'c:' + c.id)}` : ''; }

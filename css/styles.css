@@ -877,3 +877,26 @@ td.rk.up-rk { color: var(--red); } td.rk.down-rk { color: var(--green); }
 .cc-tbl td, .cc-tbl th { padding: 6px 8px; }
 .cp-tbl tfoot td, .cc-tbl tfoot td { position: static; }
 .cc-scroll { overflow-x: auto; }
+
+/* ================= aba por account owner ================= */
+.ow-root { display: grid; gap: 14px; }
+.ow-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@container (max-width: 980px) { .ow-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 560px) { .ow-grid { grid-template-columns: minmax(0, 1fr); } }
+.ow-card { all: unset; box-sizing: border-box; display: grid; gap: 8px; padding: 16px 18px 14px; border: 1px solid var(--rule); border-top: 4px solid var(--ink); background: var(--panel); cursor: pointer; transition: border-color .12s, box-shadow .12s, transform .12s; }
+.ow-card:hover { border-color: var(--ink); box-shadow: 0 6px 18px rgb(0 0 0 / .10); transform: translateY(-1px); }
+.ow-card:focus-visible { outline: 2px solid var(--c-main, #257de0); outline-offset: 2px; }
+.ow-card.none { border-top-color: var(--rule); }
+.ow-card.none .ow-name { color: var(--ink-2); font-style: italic; }
+.ow-name { font-family: var(--f-disp); font-size: 18px; font-weight: 700; line-height: 1.2; }
+.ow-bal { font-family: var(--f-disp); font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.ow-mix { display: flex; gap: 2px; height: 8px; border-radius: 3px; overflow: hidden; background: var(--rule-2); }
+.ow-mix i { display: block; min-width: 2px; }
+.ow-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); }
+.ow-meta b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ow-go { font-size: 12.5px; font-weight: 600; color: var(--c-main, #257de0); }
+.ow-leg { margin-top: 0; }
+.ow-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ow-bar h3 { margin: 0; font-family: var(--f-disp); font-size: 20px; }
+.ow-root > .vb { padding: 0; border: 0; }
+@media (prefers-reduced-motion: reduce) { .ow-card { transition: none; } .ow-card:hover { transform: none; } }

@@ -133,6 +133,16 @@
       ((eb && eb.views) || []).forEach(v => { if (v.type === 'pivot' && !v.changes && (v.pivot.rows || []).includes('Reference')) v.changes = { key: 'Reference' }; });
       c.schemaVersion = 12;
     }
+    // v13: aba por account owner, logo depois do TOP 20
+    if ((c.schemaVersion || 1) < 13) {
+      const ar = (c.trackers || []).find(t => t.id === 'ar');
+      if (ar && !(ar.views || []).some(v => v.type === 'owners')) {
+        const base = ar.views.find(v => v.type === 'pivot' && !(v.pivot.topN > 0)) || ar.views.find(v => v.type === 'pivot');
+        const top = ar.views.findIndex(v => v.type === 'pivot' && v.pivot.topN > 0);
+        ar.views.splice(top < 0 ? ar.views.length : top + 1, 0, window.makeArOwners(base ? base.id : ''));
+      }
+      c.schemaVersion = 13;
+    }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });
@@ -560,6 +570,8 @@
     paintSync();
   }
 
+  /** Tabela pelo id, incluindo as tabelas montadas na hora (ex.: a aba por account owner). */
+  function viewOf(t, id) { return (t.views || []).find(x => x.id === id) || (S.virt && S.virt[id]) || null; }
   function renderTabs() {
     const el = $('#trk'); if (!el) return;
     el.innerHTML = trackers().map(x => `
@@ -690,6 +702,11 @@
     if (S.data[t.id] && !src) return `<div class="vb"><div class="state small"><p>The latest file has no <b>${esc(v.source)}</b> sheet. Pick another source sheet or upload a file that has it.</p></div></div>`;
     const meta = metaMap(t, v.source);
     const qfs = (v.viewerFilters || []).filter(c => meta.has(c));
+    if (v.type === 'owners') return `
+      <div class="vb ow-vb" data-vid="${esc(v.id)}" ${preview ? 'data-preview="1"' : ''}>
+        ${v.description ? `<p class="vb-desc">${esc(v.description)}</p>` : ''}
+        <div class="ow-root"></div>
+      </div>`;
     if (v.type === 'charts' || v.type === 'compare') return `
       <div class="vb ch-vb" data-vid="${esc(v.id)}" ${preview ? 'data-preview="1"' : ''}>
         ${v.description ? `<p class="vb-desc">${esc(v.description)}</p>` : ''}
@@ -750,6 +767,7 @@
     if (!root) return;
     if (v.type === 'charts') { if (window.Charts) window.Charts.fill(t, v); return; }
     if (v.type === 'compare') { if (window.Cmp) window.Cmp.fillCompare(t, v); return; }
+    if (v.type === 'owners') { if (window.Owners) window.Owners.fill(t, v); return; }
     const chg = root.querySelector('.vb-chg');
     if (chg && window.Cmp) { const h = window.Cmp.strip(t, v); chg.innerHTML = h; chg.hidden = !h; }
     const { rows, typeOf, meta, ref } = viewRows(t, v);
@@ -1715,7 +1733,7 @@
       return;
     }
     const act = el.dataset.act, t = T();
-    const vb = el.closest('.vb'), v = vb && t ? t.views.find(x => x.id === vb.dataset.vid) : null;
+    const vb = el.closest('.vb'), v = vb && t ? viewOf(t, vb.dataset.vid) : null;
     switch (act) {
       case 'reload': location.reload(); break;
       case 'tracker': S.tid = el.dataset.id; A.LS.set('razao.tracker', S.tid); history.replaceState(null, '', '#' + S.tid); S.edit = { kind: 'view', id: null }; render(); break;
@@ -1757,6 +1775,7 @@
       case 'copy': if (v) copyForEmail(t, v); break;
       case 'qf-clear': if (v) { (S.ui.qf[v.id] || {})[el.dataset.col] = []; refreshView(t, v, true); } break;
       default:
+        if (window.Owners && window.Owners.click(act, el, e)) break;
         if (window.Cmp && window.Cmp.click(act, el, e)) break;
         if (window.Charts && window.Charts.click(act, el, e)) break;
         if (window.Hist && window.Hist.click(act, el, e)) break;
@@ -1772,7 +1791,7 @@
   document.addEventListener('input', e => {
     const el = e.target;
     if (el.dataset.act === 'search') {
-      const t = T(), vb = el.closest('.vb'), v = t.views.find(x => x.id === vb.dataset.vid);
+      const t = T(), vb = el.closest('.vb'), v = viewOf(t, vb.dataset.vid);
       S.ui.q[v.id] = el.value; clearTimeout(searchT); searchT = setTimeout(() => fillView(t, v), 180);
     } else if (el.dataset.act === 'qf-search') {
       const q = el.value.toLowerCase();
@@ -1783,7 +1802,7 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.kpi-pop:not([hidden])')) { const b = $('.kpi-pop:not([hidden])').closest('.kpi-main').querySelector('.kpi-f'); closeKpiPop(); if (b) b.focus(); } });
   /** Atualiza só o indicador principal, mantendo a janelinha do filtro aberta. */
   function kpiApply(el) {
-    const t = T(), vb = el.closest('.vb'), v = t && vb ? t.views.find(x => x.id === vb.dataset.vid) : null;
+    const t = T(), vb = el.closest('.vb'), v = t && vb ? viewOf(t, vb.dataset.vid) : null;
     if (!v) return;
     const pop = el.closest('.kpi-pop'), boxes = $$('input[data-act=kpi-pick]', pop);
     if (el.dataset.act === 'kpi-all') boxes.forEach(b => { b.checked = el.checked; });
@@ -1804,7 +1823,7 @@
     const el = e.target;
     if (el.dataset.act === 'kpi-pick' || el.dataset.act === 'kpi-all') return kpiApply(el);
     if (el.dataset.act === 'qf') {
-      const t = T(), vb = el.closest('.vb'), v = t.views.find(x => x.id === vb.dataset.vid);
+      const t = T(), vb = el.closest('.vb'), v = viewOf(t, vb.dataset.vid);
       const m = S.ui.qf[v.id] = S.ui.qf[v.id] || {};
       const set = new Set(m[el.dataset.col] || []);
       el.checked ? set.add(el.value) : set.delete(el.value);
@@ -1832,7 +1851,7 @@
   window.addEventListener('hashchange', () => { const h = location.hash.replace('#', ''); if (S.ready && T(h) && h !== S.tid) { S.tid = h; render(); } });
 
   window.App = {
-    S, E, A, $, $$, esc, uid, T, isIgnored, trackers, locale, normView, sourcesOf, srcData, columnsOf, metaMap, labelOf, colTypes,
+    S, E, A, $, $$, esc, uid, T, viewOf, isIgnored, trackers, locale, normView, sourcesOf, srcData, columnsOf, metaMap, labelOf, colTypes,
     rowsOf, viewRows, refDate, orderHints, fv, defFmt, nInt, fmtDateTime, dirty, render, renderViewer, viewShell, fillView,
     trackerHead, updatePending, DAYS, isDev, modal, closeModal, toast, confirmDlg, openUpload, openSupp, readWorkbook, parseWorkbook, suppKey, restorePrev, setMode, saveNow
   };

@@ -4,7 +4,7 @@ window.makeDefaultConfig = function () {
   const S = window.DEFAULT_SCHEMA;
   const id = () => Math.random().toString(36).slice(2, 9);
   return {
-    schemaVersion: 12,
+    schemaVersion: 13,
     settings: { locale: 'en-US' },
     lists: window.makeDefaultLists(),
     trackers: [
@@ -106,6 +106,15 @@ window.makeArCompare = function () {
     charts: { amount: 'Dollar Value', aging: 'Aging', agingOrder: window.AR_AGING_ORDER, customer: 'c:cust', customerName: 'Customer Name', owner: 'c:owner', fmt: 'usda', overdue: window.AR_OVERDUE.join(', ') }
   };
 };
+/* Aba por account owner: um cartão por pessoa; ao clicar, a tabela base filtrada por ela. */
+window.makeArOwners = function (baseId) {
+  return {
+    id: Math.random().toString(36).slice(2, 9), name: 'By account owner', type: 'owners', source: 'Sheet1', published: true,
+    description: 'Pick an account owner to see their accounts.',
+    filters: [], filterMode: 'all', kpis: [], viewerFilters: [],
+    owners: { base: baseId || '', col: 'c:owner' }
+  };
+};
 window.makeArViews = function () {
   const id = () => Math.random().toString(36).slice(2, 9);
   return [
@@ -147,5 +156,5 @@ window.makeArViews = function () {
     },
     window.makeArCharts(),
     window.makeArCompare()
-  ];
+  ].reduce((all, v, i, arr) => { all.push(v); if (i === 1) all.push(window.makeArOwners(arr[0].id)); return all; }, []);
 };
