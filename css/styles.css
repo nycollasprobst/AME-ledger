@@ -772,7 +772,6 @@ th.num .th-in { justify-content: center; }
 /* ================= edição direto na prévia ================= */
 .pv-tip { margin: 0 0 10px; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
 .pv-tip b { color: var(--ink); }
-.vb[data-preview="1"] th[data-ed] { position: relative; }
 .vb[data-preview="1"] th[data-ed]:hover { box-shadow: inset 0 -3px 0 var(--c-main, #257de0); }
 .vb[data-preview="1"] th[data-ed].rs-edge, body.lv-resizing, body.lv-resizing * { cursor: col-resize !important; }
 .vb[data-preview="1"] th[data-ed].rs-edge::after { content: ''; position: absolute; top: 4px; bottom: 4px; right: 0; width: 3px; background: var(--c-main, #257de0); border-radius: 2px; }
