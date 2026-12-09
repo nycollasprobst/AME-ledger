@@ -453,5 +453,5 @@
     qT = setTimeout(() => { fillCompare(t, v); const i = $(`.vb[data-vid="${CSS.escape(v.id)}"] [data-act=cp-q]`); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250);
   });
 
-  window.Cmp = { extras, strip, onlyNewFilter, fillCompare, click, card, custSummary, entity };
+  window.Cmp = { load, extras, strip, onlyNewFilter, fillCompare, click, card, custSummary, entity };
 })();

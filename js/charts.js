@@ -9,7 +9,7 @@
   const { S, esc, $ } = A;
 
   const NS = 'http://www.w3.org/2000/svg';
-  const st = v => { S.ui.ch = S.ui.ch || {}; return (S.ui.ch[v.id] = S.ui.ch[v.id] || { aging: 'col', cust: 'bars', custN: 15, owner: 'stack', trend: 'line', trendMode: 'month', ages: 'default' }); };
+  const st = v => { S.ui.ch = S.ui.ch || {}; return (S.ui.ch[v.id] = S.ui.ch[v.id] || { aging: 'donut', cust: 'bars', custN: 15, owner: 'stack', trend: 'line', trendMode: 'month', ages: 'default' }); };
   const cfgOf = v => Object.assign({ amount: 'Dollar Value', aging: 'Aging', agingOrder: window.AR_AGING_ORDER || '', customer: 'c:cust', customerName: 'Customer Name', owner: 'c:owner', fmt: 'usda', overdue: (window.AR_OVERDUE || []).join(', '), startWith: 'all' }, v.charts || {});
   const list = s => (Array.isArray(s) ? s : String(s || '').split(',')).map(x => String(x).trim()).filter(Boolean);
   const isDark = () => document.documentElement.dataset.theme === 'dark';
@@ -26,16 +26,17 @@
   const pct = x => new Intl.NumberFormat(A.locale(), { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(isFinite(x) ? x : 0);
 
   // ---------- data ----------
-  function prep(t, v) {
-    const c = cfgOf(v), { rows } = A.viewRows(t, v);
+  function prep(t, v, opt) {
+    const c = cfgOf(v), { rows } = opt && opt.rows ? opt : A.viewRows(t, v);
     const order = list(c.agingOrder);
     const seen = new Set(order);
     rows.forEach(r => { const a = r[c.aging] == null ? '' : String(r[c.aging]); if (!seen.has(a)) { seen.add(a); order.push(a); } });
     const s = st(v);
     // ao abrir a aba: por padrão, só os atrasados (tudo menos Not Yet Due)
-    if (s.ages === 'default') s.ages = c.startWith === 'due' ? order.filter(a => !notDue(a)) : c.startWith === 'over' ? order.filter(a => list(c.overdue).includes(a)) : null;
+    if (opt && opt.all) { /* prévia do histórico: todos os períodos, sem mexer na escolha da aba */ }
+    else if (s.ages === 'default') s.ages = c.startWith === 'due' ? order.filter(a => !notDue(a)) : c.startWith === 'over' ? order.filter(a => list(c.overdue).includes(a)) : null;
     if (s.ages && (!s.ages.length || s.ages.length === order.length)) s.ages = null;
-    const sel = s.ages ? s.ages.filter(a => order.includes(a)) : null;
+    const sel = opt && opt.all ? null : s.ages ? s.ages.filter(a => order.includes(a)) : null;
     const inSel = a => !sel || sel.includes(a);
     const over = new Set(list(c.overdue));
     const byAge = new Map(order.map(a => [a, 0]));
@@ -566,5 +567,14 @@
     else { s.trendMetric = el.value; paintTrend(t, v, box); }
   });
 
-  window.Charts = { fill, click };
+  /** Donut do saldo por aging de um report guardado (prévia do histórico). '' quando o tracker não tem a aba Charts. */
+  function agingDonut(t, d) {
+    const v = t.views.find(x => x.type === 'charts');
+    if (!v) return '';
+    const meta = A.metaMap(t, v.source), typeOf = k => (meta.get(k) || {}).type || 'text';
+    const rows = E.applyFilters(A.rowsOf(t, v.source, d), v.filters, v.filterMode, typeOf, A.refDate(d));
+    const D = prep(t, v, { rows, all: true });
+    return drawAging(D, 560, { aging: 'donut' });
+  }
+  window.Charts = { fill, click, agingDonut };
 })();

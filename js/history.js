@@ -205,6 +205,44 @@
   }
 
   // ---------- abrir um envio antigo ----------
+  /**
+   * Prévia de um report guardado: o donut do saldo por aging e os números principais,
+   * com um botão grande para abrir o report completo.
+   */
+  async function preview(t, id, prev, firstOfMonth) {
+    const h = S.hist[t.id] || {}, e = (h.entries || []).find(x => x.id === id);
+    if (!e) return;
+    const d = dateOf(e);
+    const when = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    const title = firstOfMonth ? `First report of ${d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}` : `Report of ${d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`;
+    const metric = metricsOf(h.entries || []).find(m => m.id === h.metric);
+    const view = metric ? metric.view : null;
+    const facts = (e.summary || []).filter(m => typeof m.value === 'number' && (!view || m.view === view)).slice(0, 4);
+    const pv = id2 => prev && (prev.summary || []).find(x => x.id === id2);
+    const fact = m => {
+      const p = pv(m.id);
+      let delta = '';
+      if (p && typeof p.value === 'number') {
+        const diff = m.value - p.value, pct = p.value ? diff / Math.abs(p.value) : null;
+        delta = `<em class="${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff > 0 ? '▲' : diff < 0 ? '▼' : '='} ${esc(A.fv(Math.abs(diff), m.fmt, 'number'))}${pct !== null && isFinite(pct) ? ` (${(Math.abs(pct) * 100).toFixed(1)}%)` : ''} vs. ${esc(dateOf(prev).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</em>`;
+      }
+      return `<div class="hp-f"><span>${esc(m.label)}</span><b>${esc(A.fv(m.value, m.fmt, 'number'))}</b>${delta}</div>`;
+    };
+    const shell = body => `<div class="m-head"><div><h2>${esc(title)}</h2><p class="m-sub">${esc(when)} · ${esc(e.fileName || '')}</p></div><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
+      ${facts.length ? `<div class="hp-facts">${facts.map(fact).join('')}</div>` : ''}
+      <section class="hp-chart"><h3>Balance by aging</h3>${body}</section>
+      <button class="btn primary hp-open" data-act="snap-open" data-id="${esc(id)}">Open the full report of ${esc(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</button>`;
+    A.modal(shell('<div class="state small"><div class="spin"></div><p>Loading the report…</p></div>'), { wide: true });
+    try {
+      const data = await window.Cmp.load(t, id);
+      if ($('#modal-root').hidden || !$('.hp-chart')) return; // fechou enquanto carregava
+      const chart = window.Charts && window.Charts.agingDonut ? window.Charts.agingDonut(t, data) : '';
+      $('.hp-chart').innerHTML = `<h3>Balance by aging</h3>${chart || '<p class="hint">This report has no aging chart.</p>'}`;
+    } catch (err) {
+      const c = $('.hp-chart'); if (c) c.innerHTML = `<h3>Balance by aging</h3><p class="err">Could not load this report: ${esc(err.message)}</p>`;
+    }
+  }
+
   async function openSnapshot(t, id) {
     const h = await loadList(t);
     const entry = (h.entries || []).find(e => e.id === id);
@@ -306,7 +344,7 @@
       }
       const viewing = S.snap[t.id] && S.snap[t.id].id === e.id;
       return `<article class="hd${viewing ? ' on' : ''}">
-          <button class="hd-main" data-act="snap-open" data-id="${esc(e.id)}" aria-label="Open the update of ${esc(d.toDateString())}">
+          <button class="hd-main" data-act="snap-preview" data-id="${esc(e.id)}" aria-label="Preview the update of ${esc(d.toDateString())}">
             <span class="hd-day">${String(d.getDate()).padStart(2, '0')}</span>
             <span class="hd-txt"><b>${esc(d.toLocaleDateString(A.locale(), { weekday: 'long' }))}</b><span>${esc(d.toLocaleDateString(A.locale(), { month: 'long', year: 'numeric' }))}, ${esc(d.toLocaleTimeString(A.locale(), { hour: '2-digit', minute: '2-digit' }))}</span></span>
           </button>
@@ -370,7 +408,7 @@
       const sel = m === h.month, viewing = e && S.snap[t.id] && S.snap[t.id].id === e.id;
       if (v !== null) {
         const y0 = y(0), y1 = y(v), top = Math.min(y0, y1), hh = Math.max(1, Math.abs(y1 - y0));
-        out += `<rect class="hc-bar${sel ? ' cur' : ''}${v < 0 ? ' neg' : ''}${viewing ? ' view' : ''}" x="${(cx - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="2" data-id="${esc(e.id)}" data-m="${m}" tabindex="0"><title>${esc(MONTHS[m])}: ${esc(A.fv(v, metric.fmt, 'number'))}</title></rect>`;
+        out += `<rect class="hc-bar${sel ? ' cur' : ''}${v < 0 ? ' neg' : ''}${viewing ? ' view' : ''}" x="${(cx - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="2" data-id="${esc(e.id)}" data-m="${m}" tabindex="0" role="button" aria-label="${esc(MONTHS[m])}: ${esc(A.fv(v, metric.fmt, 'number'))}. Open a preview"></rect>`;
         out += `<text class="hc-v${sel ? ' cur' : ''}" x="${cx.toFixed(1)}" y="${(v < 0 ? top + hh + 13 : top - 6).toFixed(1)}" text-anchor="middle">${esc(short(v))}</text>`;
       } else {
         out += `<line class="hc-none" x1="${(cx - bw / 2).toFixed(1)}" x2="${(cx + bw / 2).toFixed(1)}" y1="${y(0) - 1}" y2="${y(0) - 1}"/>`;
@@ -398,8 +436,9 @@
       tip.style.top = Math.max(0, br.top - fr.top - tip.offsetHeight - 6) + 'px';
     };
     svg.onmouseleave = () => { tip.hidden = true; };
-    svg.onclick = ev => { const r = ev.target.closest && ev.target.closest('.hc-bar'); if (r) openSnapshot(t, r.dataset.id); };
-    svg.onkeydown = ev => { if (ev.key === 'Enter') { const r = ev.target.closest && ev.target.closest('.hc-bar'); if (r) openSnapshot(t, r.dataset.id); } };
+    const prevOf = m => { let pm = m - 1; while (pm >= 0 && !months[pm]) pm--; return pm >= 0 ? months[pm] : null; };
+    svg.onclick = ev => { const r = ev.target.closest && ev.target.closest('.hc-bar'); if (r) { tip.hidden = true; preview(t, r.dataset.id, prevOf(+r.dataset.m), true); } };
+    svg.onkeydown = ev => { if (ev.key === 'Enter') { const r = ev.target.closest && ev.target.closest('.hc-bar'); if (r) preview(t, r.dataset.id, prevOf(+r.dataset.m), true); } };
   }
   let rsT;
   window.addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { const t = A.T(); if (t && S.page[t.id] === 'history' && !S.snap[t.id]) drawChart(t); }, 150); });
@@ -415,7 +454,8 @@
         else { restore(t); S.page[t.id] = 'history'; }
         S.ui.hf = {}; S.ui.psort = {};
         A.render(); return true;
-      case 'snap-open': if (el.dataset.id) openSnapshot(t, el.dataset.id); return true;
+      case 'snap-open': A.closeModal(); if (el.dataset.id) openSnapshot(t, el.dataset.id); return true;
+      case 'snap-preview': if (el.dataset.id) { const L = h.entries || [], i = L.findIndex(x => x.id === el.dataset.id); preview(t, el.dataset.id, i > 0 ? L[i - 1] : null, false); } return true;
       case 'hist-year': h.year = +el.dataset.y; h.month = undefined; render(t); return true;
       case 'hist-month': h.month = +el.dataset.m; render(t); return true;
       case 'hist-reload': h.entries = null; render(t); return true;
