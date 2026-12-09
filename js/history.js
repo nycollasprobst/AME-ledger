@@ -38,8 +38,8 @@
       const kp = (v.kpis || []).filter(k => k.agg);
       if (kp.length) {
         kp.forEach((k, i) => {
-          let rs = rows;
-          if (k.filter && E.isActive(k.filter)) rs = E.applyFilters(rows, [k.filter], 'all', typeOf, ref);
+          let rs = k.scope === 'shown' ? A.scopeRows(t, v, rows, typeOf) : rows;
+          if (k.filter && E.isActive(k.filter)) rs = E.applyFilters(rs, [k.filter], 'all', typeOf, ref);
           const label = k.label || (k.agg === 'count' ? 'Rows' : E.AGG_LABEL[k.agg] + ' of ' + A.labelOf(meta, k.col));
           out.push({ id: v.id + '|k' + i, view: v.name, label, value: E.aggregate(rs, k.agg, k.col), fmt: k.fmt && k.fmt !== 'auto' ? k.fmt : A.defFmt(typeOf(k.col), k.agg) });
         });

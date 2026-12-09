@@ -182,6 +182,7 @@
         <div class="kc-calc"><span class="fl">Cálculo</span><div class="crow">${sel('kpis.' + i + '.agg', k.agg, AGG_OPTS, { rr: 1 })}${k.agg === 'count' ? '<span class="lead">das linhas</span>' : '<span class="lead">de</span>' + colSel('kpis.' + i + '.col', k.col, k.agg === 'distinct' ? cols : numCols)}</div></div>
         <details class="kc-more"${k.filter && k.filter.col ? ' open' : ''}><summary>Contar só algumas linhas${k.filter && k.filter.col ? '' : ' (opcional)'}</summary>
           ${condRow(t, v.source, cols, 'kpis.' + i + '.filter', k.filter, '', { lead: 'só quando', empty: 'todas as linhas' })}</details>
+        ${v.type === 'pivot' && v.pivot.topN > 0 ? fld('Calcular sobre', sel('kpis.' + i + '.scope', k.scope || 'all', [['shown', `só os ${v.pivot.topN} grupos mostrados na tabela`], ['all', 'todas as linhas da tabela']], { rr: 1 })) : ''}
         ${i === 0 ? fld('Botão de filtro no cartão', colSel('kpis.0.pick', k.pick || '', cols.filter(c => c.type !== 'number'), { empty: 'Sem botão' }), 'O leitor escolhe valores desta coluna (ex.: Aging) e o cartão mostra só a soma deles.') : ''}
       </div>`;
     }).join('');

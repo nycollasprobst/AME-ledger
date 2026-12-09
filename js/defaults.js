@@ -4,7 +4,7 @@ window.makeDefaultConfig = function () {
   const S = window.DEFAULT_SCHEMA;
   const id = () => Math.random().toString(36).slice(2, 9);
   return {
-    schemaVersion: 14,
+    schemaVersion: 15,
     settings: { locale: 'en-US' },
     lists: window.makeDefaultLists(),
     trackers: [
@@ -88,6 +88,9 @@ window.makeEbsView = function () {
 /* As duas tabelas do Weekly AR AME, no formato dos relatórios em Excel. */
 window.AR_AGING_ORDER = 'Not Yet Due, 1-30 days, 31-60 days, 61-90 days, 91-180 days, 181-360 days, 360+ days';
 window.AR_OVERDUE = ['91-180 days', '181-360 days', '360+ days'];
+/** Indicadores do TOP 20: total das contas mostradas e uma linha por período acima de 90 dias (só dessas contas). */
+window.makeTopKpis = () => [{ label: 'Top 20 total balance', agg: 'sum', col: 'Dollar Value', fmt: 'usda', scope: 'shown' }]
+  .concat(window.AR_OVERDUE.map(a => ({ label: a, agg: 'sum', col: 'Dollar Value', fmt: 'usda', scope: 'shown', filter: { col: 'Aging', op: 'in', v: [a] } })));
 /* Aba de gráficos do Weekly AR AME. */
 window.makeArCharts = function () {
   return {
@@ -150,7 +153,7 @@ window.makeArViews = function () {
         cond: [],
         detail: ['Customer Name', 'Transaction Number', 'Transaction Type', 'Transaction Date', 'Due Date', 'Days Late', 'Aging', 'Dollar Value']
       },
-      kpis: [],
+      kpis: window.makeTopKpis(),
       viewerFilters: []
     },
     window.makeArCharts(),

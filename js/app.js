@@ -155,6 +155,14 @@
       });
       c.schemaVersion = 14;
     }
+    if ((c.schemaVersion || 1) < 15) {
+      // TOP 20 AME: total das 20 contas à esquerda e, à direita, uma linha para cada período acima de 90 dias
+      const ar = (c.trackers || []).find(t => t.id === 'ar');
+      (ar ? ar.views : []).forEach(v => {
+        if (v.type === 'pivot' && v.pivot && v.pivot.topN > 0 && !(v.kpis || []).length && /top/i.test(v.name || '')) v.kpis = window.makeTopKpis();
+      });
+      c.schemaVersion = 15;
+    }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });
@@ -947,8 +955,17 @@
     if (kind === 'big') return `<div class="spark big" title="${esc('First report of each month, and now. ' + tip)}">${svg}<span>${esc(mon(pts[0].k))}–${esc(mon(curK))}, ${esc(txt)}</span></div>`;
     return `<span class="spark mini" title="${esc(txt + '. ' + tip)}">${svg}</span>`;
   }
-  function kpiBand(kp, rows, typeOf, meta, ref, v) {
+  /** Linhas dos grupos mostrados na tabela (ex.: só as 20 contas do TOP 20), para indicadores com scope 'shown'. */
+  function scopeRows(t, v, rows, typeOf) {
+    if (!v || v.type !== 'pivot' || !(v.pivot.topN > 0) || !(v.pivot.rows || []).length) return rows;
+    const res = E.pivot(rows, v.pivot, { order: orderHints(t, v.source), type: typeOf });
+    return [].concat(...res.tree.filter(n => !n.other).map(n => n.rows));
+  }
+  function kpiBand(kp, rows0, typeOf, meta, ref, v) {
+    let shown = null;
+    const rowsOf2 = k => k.scope === 'shown' ? (shown = shown || scopeRows(T(), v, rows0, typeOf)) : rows0;
     const [first, ...rest] = kp;
+    const rows = rowsOf2(first);
     const sub = k => k.agg === 'count' ? 'Rows' : `${E.AGG_LABEL[k.agg]} of ${labelOf(meta, k.col)}`;
     const canPick = first.pick && meta.has(first.pick) && v;
     const opts = canPick ? kpiOpts(first, rows, v) : [];
@@ -969,7 +986,7 @@
           ${opts.map(x => `<label><input type="checkbox" data-act="kpi-pick" value="${esc(x)}" ${!sel || sel.includes(x) ? 'checked' : ''}><span>${esc(x || E.EMPTY_LABEL)}</span></label>`).join('')}
         </div>` : ''}
       </div>
-      ${rest.length ? `<div class="kpi-strips">${rest.map((k, i) => `<div class="kpi-s"><span>${esc(k.label || sub(k))}</span>${spark(v, i + 1, kpiRaw(k, rows, typeOf, ref).val, 'mini')}${kpiNum(k, rows, typeOf, ref, null, (v ? v.id : '') + ':' + (i + 1))}</div>`).join('')}</div>` : ''}`;
+      ${rest.length ? `<div class="kpi-strips">${rest.map((k, i) => `<div class="kpi-s"><span>${esc(k.label || sub(k))}</span>${spark(v, i + 1, kpiRaw(k, rowsOf2(k), typeOf, ref).val, 'mini')}${kpiNum(k, rowsOf2(k), typeOf, ref, null, (v ? v.id : '') + ':' + (i + 1))}</div>`).join('')}</div>` : ''}`;
   }
 
   // ---------- tabela de linhas ----------
@@ -2215,7 +2232,7 @@
   });
 
   window.App = {
-    S, E, A, $, $$, esc, uid, T, viewOf, isIgnored, trackers, locale, normView, sourcesOf, srcData, columnsOf, metaMap, labelOf, colTypes,
+    S, E, A, $, $$, esc, uid, T, viewOf, scopeRows, isIgnored, trackers, locale, normView, sourcesOf, srcData, columnsOf, metaMap, labelOf, colTypes,
     rowsOf, viewRows, refDate, orderHints, fv, defFmt, nInt, fmtDateTime, dirty, render, renderViewer, viewShell, fillView,
     trackerHead, updatePending, DAYS, isDev, modal, closeModal, toast, confirmDlg, openUpload, openSupp, readWorkbook, parseWorkbook, suppKey, restorePrev, setMode, saveNow
   };
