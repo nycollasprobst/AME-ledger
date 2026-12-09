@@ -215,12 +215,12 @@
     const d = dateOf(e);
     const when = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
     const title = firstOfMonth ? `First report of ${d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}` : `Report of ${d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`;
-    const metric = metricsOf(h.entries || []).find(m => m.id === h.metric);
+    const metric = metricsOf(h.entries || []).find(m => m.key === h.metric);
     const view = metric ? metric.view : null;
     const facts = (e.summary || []).filter(m => typeof m.value === 'number' && (!view || m.view === view)).slice(0, 4);
-    const pv = id2 => prev && (prev.summary || []).find(x => x.id === id2);
+    const pv = m2 => prev && (prev.summary || []).find(x => mkey(x) === mkey(m2));
     const fact = m => {
-      const p = pv(m.id);
+      const p = pv(m);
       let delta = '';
       if (p && typeof p.value === 'number') {
         const diff = m.value - p.value, pct = p.value ? diff / Math.abs(p.value) : null;
@@ -311,10 +311,16 @@
     drawChart(t);
   }
 
+  // Um indicador é identificado pela posição E pelo nome: se o indicador k1 mudou de "Over 90 days" para "91-180 days",
+  // são dois números diferentes e não se misturam no gráfico.
+  const mkey = m => m.id + '::' + m.label;
   function metricsOf(list) {
     const seen = new Map();
-    list.forEach(e => (e.summary || []).forEach(m => { if (typeof m.value === 'number') seen.set(m.id, m); })); // o rótulo mais recente vale
-    return [...seen.values()];
+    list.forEach(e => (e.summary || []).forEach(m => { if (typeof m.value === 'number') { const k = mkey(m); seen.delete(k); seen.set(k, Object.assign({}, m, { key: k })); } }));
+    // os do report mais recente primeiro, na ordem da tela
+    const last = list.length ? list[list.length - 1] : null, lk = new Set(last ? (last.summary || []).map(mkey) : []);
+    const all = [...seen.values()];
+    return all.filter(m => lk.has(m.key)).sort((a, b) => [...lk].indexOf(a.key) - [...lk].indexOf(b.key)).concat(all.filter(m => !lk.has(m.key)));
   }
 
   function historyBody(t, h, list) {
@@ -328,9 +334,9 @@
       h.month = lastIn ? dateOf(lastIn).getMonth() : 0;
     }
     const metrics = metricsOf(list);
-    if (!metrics.find(m => m.id === h.metric)) h.metric = metrics[0] ? metrics[0].id : null;
-    const metric = metrics.find(m => m.id === h.metric);
-    const valOf = e => { const m = (e.summary || []).find(x => x.id === h.metric); return m ? m.value : null; };
+    if (!metrics.find(m => m.key === h.metric)) h.metric = metrics[0] ? metrics[0].key : null;
+    const metric = metrics.find(m => m.key === h.metric);
+    const valOf = e => { const m = (e.summary || []).find(x => mkey(x) === h.metric); return m ? m.value : null; };
     const days = byMonth[h.month].slice().reverse();
     const idxAll = e => list.findIndex(x => x.id === e.id);
     const fmt = v => metric ? A.fv(v, metric.fmt, 'number') : '';
@@ -366,7 +372,7 @@
         ${metrics.length ? `
         <div class="hist-chart">
           <div class="hc-head">
-            <label class="hc-pick"><span>Showing</span><select data-act="hist-metric" aria-label="Figure shown in the chart">${metrics.map(m => `<option value="${esc(m.id)}"${m.id === h.metric ? ' selected' : ''}>${esc(m.view)}: ${esc(m.label)}</option>`).join('')}</select></label>
+            <label class="hc-pick"><span>Showing</span><select data-act="hist-metric" aria-label="Figure shown in the chart">${metrics.map(m => `<option value="${esc(m.key)}"${m.key === h.metric ? ' selected' : ''}>${esc(m.view)}: ${esc(m.label)}</option>`).join('')}</select></label>
             <span class="hc-sub">Month by month in ${h.year}, always the first report of each month. Click a bar to open it.</span>
           </div>
           <div class="hc-fig" id="hc-fig"><svg id="hc-svg" role="img" aria-label="${esc(metric ? metric.label : '')}, first report of each month"></svg><div class="hc-tip" hidden></div></div>
@@ -389,8 +395,8 @@
     const svg = $('#hc-svg'), fig = $('#hc-fig');
     if (!svg || !fig) return;
     const h = S.hist[t.id];
-    const valOf = e => { if (!e) return null; const m = (e.summary || []).find(x => x.id === h.metric); return m && typeof m.value === 'number' ? m.value : null; };
-    const metric = metricsOf(h.entries).find(m => m.id === h.metric);
+    const valOf = e => { if (!e) return null; const m = (e.summary || []).find(x => mkey(x) === h.metric); return m && typeof m.value === 'number' ? m.value : null; };
+    const metric = metricsOf(h.entries).find(m => m.key === h.metric);
     const months = firstOfMonths(h), vals = months.map(valOf);
     const W = fig.clientWidth, H = fig.clientHeight, pad = { l: 8, r: 8, t: 24, b: 38 };
     const nums = vals.filter(v => v !== null);

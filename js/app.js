@@ -143,6 +143,18 @@
       }
       c.schemaVersion = 13;
     }
+    if ((c.schemaVersion || 1) < 14) {
+      // All AME accounts: à direita do total, uma linha para cada período acima de 90 dias (no lugar de Over 90 e Accounts)
+      const ar = (c.trackers || []).find(t => t.id === 'ar');
+      (ar ? ar.views : []).forEach(v => {
+        const k = v.kpis || [];
+        if (k.length === 3 && k[1].label === 'Over 90 days' && k[2].label === 'Accounts') {
+          const col = k[0].col || 'Dollar Value', fmt = k[1].fmt || k[0].fmt || 'usda';
+          v.kpis = [k[0]].concat(window.AR_OVERDUE.map(a => ({ label: a, agg: 'sum', col, fmt, filter: { col: 'Aging', op: 'in', v: [a] } })));
+        }
+      });
+      c.schemaVersion = 14;
+    }
     def.trackers.forEach(dt => { if (!c.trackers.find(t => t.id === dt.id)) c.trackers.push(dt); });
     c.trackers.forEach(t => {
       ['calcColumns', 'manualColumns', 'views', 'suppFiles'].forEach(k => { t[k] = t[k] || []; });
@@ -916,8 +928,10 @@
     const curK = now.getFullYear() * 12 + now.getMonth();
     const first = new Map();
     h.entries.forEach(e => { const dt = new Date(e.uploadedAt), k = dt.getFullYear() * 12 + dt.getMonth(); if (k >= curK) return; if (!first.has(k) || new Date(first.get(k).uploadedAt) > dt) first.set(k, e); });
-    const id = v.id + '|k' + i;
-    const pts = [...first.keys()].sort((a, b) => a - b).slice(-5).map(k => { const m = (first.get(k).summary || []).find(x => x.id === id); return m && typeof m.value === 'number' ? { k, v: m.value } : null; }).filter(Boolean);
+    const id = v.id + '|k' + i, kp = (v.kpis || [])[i] || {};
+    // mesmo indicador = mesma posição e mesmo nome (um indicador que mudou de significado não entra na tendência)
+    const sameName = x => !kp.label || x.label === kp.label;
+    const pts = [...first.keys()].sort((a, b) => a - b).slice(-5).map(k => { const m = (first.get(k).summary || []).find(x => x.id === id && sameName(x)); return m && typeof m.value === 'number' ? { k, v: m.value } : null; }).filter(Boolean);
     if (!pts.length) return '';
     pts.push({ k: curK, v: cur });
     const W = kind === 'big' ? 200 : 64, H = kind === 'big' ? 34 : 18, pad = 3;
