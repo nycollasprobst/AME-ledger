@@ -60,10 +60,12 @@ code { font-size: 13px; background: var(--panel-2); padding: 1px 5px; border-rad
 }
 .trk-b:hover { color: #d5dbe0; }
 .trk-b.on { color: #fff; border-bottom-color: #fff; }
-.trk-b.hold.on { border-bottom-color: var(--red); }
 .trk-n { font: 600 15px/1.2 var(--f-disp); }
 .trk-c { font-size: 13px; color: #8d979f; }
-.trk-b.hold .trk-n::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 8px; border-radius: 50%; background: var(--red); vertical-align: 2px; }
+.trk-dot { display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; vertical-align: 2px; }
+.trk-dot.due { background: var(--red); box-shadow: 0 0 0 3px rgb(255 90 78 / .22); }
+.trk-dot.new { background: #2fc26b; box-shadow: 0 0 0 3px rgb(47 194 107 / .22); }
+.trk-new { color: #6fdc9b; }
 .top-r { display: flex; align-items: center; gap: 14px; }
 .sync { display: flex; align-items: center; gap: 7px; border: 0; background: none; color: #b8c1c8; font-size: 13px; white-space: nowrap; padding: 6px 0; }
 .sync::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #5d666e; }

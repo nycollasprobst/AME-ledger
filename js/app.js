@@ -572,12 +572,33 @@
 
   /** Tabela pelo id, incluindo as tabelas montadas na hora (ex.: a aba por account owner). */
   function viewOf(t, id) { return (t.views || []).find(x => x.id === id) || (S.virt && S.virt[id]) || null; }
+  // ---------- bolinha de status nas abas dos trackers ----------
+  // Verde: chegou um arquivo novo desde a última vez que esta pessoa abriu o tracker (some ao abrir).
+  // Vermelha: é dia de atualizar e ainda não foi atualizado.
+  const seenKey = id => 'razao.seen.' + id;
+  function liveMeta(x) { const d = S.live[x.id] || S.data[x.id]; return d && d.meta && d.meta.uploadedAt ? d.meta : null; }
+  function markSeen(x) {
+    const m = liveMeta(x); if (!m) return;
+    if (A.LS.get(seenKey(x.id)) !== m.uploadedAt) A.LS.set(seenKey(x.id), m.uploadedAt);
+  }
+  function tabDot(x) {
+    if (updatePending(x)) return { cls: 'due', label: 'Update pending' };
+    const m = liveMeta(x); if (!m) return null;
+    const seen = A.LS.get(seenKey(x.id));
+    if (!seen) { A.LS.set(seenKey(x.id), m.uploadedAt); return null; } // primeira visita: nada a avisar
+    return new Date(m.uploadedAt) > new Date(seen) ? { cls: 'new', label: 'Updated since your last visit' } : null;
+  }
   function renderTabs() {
     const el = $('#trk'); if (!el) return;
-    el.innerHTML = trackers().map(x => `
-      <button class="trk-b ${x.id === S.tid ? 'on' : ''} ${x.id === 'ebs' ? 'hold' : ''}" data-act="tracker" data-id="${esc(x.id)}" aria-current="${x.id === S.tid}">
-        <span class="trk-n">${esc(x.name)}</span><span class="trk-c">${updatePending(x) ? '<span class="trk-due">Update pending</span>' : esc(x.cadence || '')}</span>
-      </button>`).join('');
+    const cur = trackers().find(x => x.id === S.tid);
+    if (cur && !S.snap[cur.id]) markSeen(cur);
+    el.innerHTML = trackers().map(x => {
+      const dot = tabDot(x);
+      return `
+      <button class="trk-b ${x.id === S.tid ? 'on' : ''}" data-act="tracker" data-id="${esc(x.id)}" aria-current="${x.id === S.tid}"${dot ? ` title="${esc(dot.label)}"` : ''}>
+        <span class="trk-n">${esc(x.name)}${dot ? `<span class="trk-dot ${dot.cls}" role="img" aria-label="${esc(dot.label)}"></span>` : ''}</span><span class="trk-c">${updatePending(x) ? '<span class="trk-due">Update pending</span>' : dot && dot.cls === 'new' ? '<span class="trk-new">New update</span>' : esc(x.cadence || '')}</span>
+      </button>`;
+    }).join('');
   }
 
   function render() {
