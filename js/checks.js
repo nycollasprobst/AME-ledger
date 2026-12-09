@@ -88,8 +88,12 @@
         const isUsed = used.has(s.source + '\u0001' + c);
         if (best && sc >= 0.55) {
           taken.add(best);
-          items.push({ level: isUsed ? 'bad' : 'warn', text: `"${c}" sumiu e apareceu "${best}"${tag}. Parece a mesma coluna com outro nome.${isUsed ? ' Ela é usada nas tabelas.' : ''}`, fix: { source: s.source, from: c, to: best } });
-        } else items.push({ level: isUsed ? 'bad' : 'warn', text: `A coluna "${c}" não veio neste arquivo${tag}.${isUsed ? ' Ela é usada nas tabelas, que vão ficar sem esses dados.' : ''}` });
+          const caseOnly = c.toLowerCase().replace(/\s+/g, ' ').trim() === best.toLowerCase().replace(/\s+/g, ' ').trim();
+          const txt = caseOnly
+            ? `"${c}" agora vem escrita "${best}"${tag}: só mudaram letras maiúsculas e minúsculas. Para a ferramenta são nomes diferentes, por isso o aviso.`
+            : `"${c}" não veio, e apareceu "${best}"${tag}, com nome parecido. Pode ser a mesma coluna renomeada.`;
+          items.push({ level: isUsed ? 'bad' : 'warn', text: txt + (isUsed ? ' Ela é usada nas tabelas.' : ' Ela não é usada nas tabelas.'), pick: { source: s.source, from: c, to: best, used: isUsed } });
+        } else items.push({ level: isUsed ? 'bad' : 'warn', text: `A coluna "${c}" não veio neste arquivo${tag}.${isUsed ? ' Ela é usada nas tabelas, que vão ficar sem esses dados.' : ' Ela não é usada nas tabelas.'}`, pick: { source: s.source, from: c, to: null, used: isUsed } });
       });
       added.filter(n => !taken.has(n)).forEach(n => items.push({ level: 'info', text: `Coluna nova: "${n}"${tag}.` }));
       // posição: entre as colunas que existem nos dois, quais mudaram de lugar
@@ -165,13 +169,142 @@
     S.cache.clear && S.cache.clear();
   }
 
+  // ---------- comparar e escolher a coluna ----------
+  /** Onde a coluna é usada na configuração (nomes legíveis). */
+  function usageOf(t, source, col) {
+    const out = [];
+    const hit = o => JSON.stringify(o).includes(JSON.stringify(col)) || JSON.stringify(o).includes('[' + col + ']');
+    t.views.forEach(v => { if (v.source === source && hit({ f: v.filters, c: v.columns, g: v.groupBy, p: v.pivot, k: v.kpis, vf: v.viewerFilters, ch: v.charts, x: v.changes })) out.push('tabela ' + v.name); });
+    t.calcColumns.forEach(c => { if (c.source === source && hit({ col: c.col, e: c.expr })) out.push('coluna calculada ' + c.name); });
+    t.manualColumns.forEach(m => { if (m.source === source && m.keyColumn === col) out.push('coluna manual ' + m.name + ' (chave)'); });
+    (t.suppFiles || []).forEach(f => { if (f.source === source && f.matchCol === col) out.push('arquivo de apoio ' + f.name); });
+    (t.importFilters || []).forEach(f => { if (f.col === col) out.push('filtro de entrada'); });
+    return [...new Set(out)];
+  }
+  const TYPE_PT = { number: 'número', text: 'texto', date: 'data' };
+  function profile(columns, types, rows, col) {
+    const i = columns.indexOf(col);
+    if (i < 0) return null;
+    const type = (types || {})[col] || 'text';
+    let filled = 0, sum = 0;
+    const distinct = new Set(), sample = [];
+    rows.forEach(r => {
+      const v = r[i];
+      if (v === null || v === undefined || String(v).trim() === '') return;
+      filled++;
+      if (distinct.size < 5000) distinct.add(String(v).trim().toLowerCase());
+      const n = typeof v === 'number' ? v : type === 'number' ? Number(String(v).replace(/[^0-9.\-]/g, '')) : NaN;
+      if (isFinite(n)) sum += n;
+      if (sample.length < 8) sample.push(v);
+    });
+    return { pos: i + 1, type, total: rows.length, filled, distinct, sum, sample };
+  }
+  function showVal(v, type) {
+    if (typeof v === 'string' && type === 'number' && v.trim() !== '' && isFinite(Number(v))) v = Number(v);
+    if (typeof v === 'string' && type === 'date' && /^\d{4}-\d\d-\d\d/.test(v)) { const d = new Date(v); if (!isNaN(d)) return fmtD(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); }
+    if (typeof v === 'number') {
+      if (type === 'date' && v > 20000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 864e5)); return fmtD(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); }
+      return v.toLocaleString(A.locale(), { maximumFractionDigits: 2 });
+    }
+    if (v instanceof Date) return fmtD(v);
+    return String(v);
+  }
+  /** Os valores das duas colunas se parecem? */
+  function likeness(a, b) {
+    if (!a || !b || !a.filled || !b.filled) return null;
+    if (a.type !== b.type) return { ok: false, text: `Tipos diferentes: antes ${TYPE_PT[a.type] || a.type}, agora ${TYPE_PT[b.type] || b.type}.` };
+    if (a.type === 'number') {
+      const r = a.sum && b.sum ? b.sum / a.sum : null;
+      if (r !== null && Math.abs(r - 1) < 0.005) return { ok: true, text: `Os totais são iguais: ${showVal(a.sum)} no último arquivo e neste.` };
+      if (r !== null && r > 0.8 && r < 1.25) return { ok: true, text: `Os totais se parecem: a soma era ${showVal(a.sum)} e agora é ${showVal(b.sum)} (${r > 1 ? '+' : ''}${((r - 1) * 100).toFixed(1)}%).` };
+      return { ok: false, text: `Os totais são bem diferentes: a soma era ${showVal(a.sum)} e agora é ${showVal(b.sum)}.` };
+    }
+    const inter = [...b.distinct].filter(x => a.distinct.has(x)).length;
+    const share = inter / Math.max(1, Math.min(a.distinct.size, b.distinct.size));
+    if (share >= 0.4) return { ok: true, text: `${Math.round(share * 100)}% dos valores diferentes também aparecem no último arquivo.` };
+    return { ok: false, text: `Poucos valores em comum com o último arquivo (${Math.round(share * 100)}%).` };
+  }
+  function profHtml(p, title) {
+    if (!p) return `<div class="cp-col"><h4>${title}</h4><p class="hint">Escolha uma coluna para comparar.</p></div>`;
+    return `<div class="cp-col"><h4>${title}</h4>
+      <dl><div><dt>Posição</dt><dd>${ord(p.pos)} coluna</dd></div><div><dt>Tipo</dt><dd>${esc(TYPE_PT[p.type] || p.type)}</dd></div>
+        <div><dt>Preenchidas</dt><dd>${A.nInt(p.filled)} de ${A.nInt(p.total)}</dd></div><div><dt>Valores diferentes</dt><dd>${A.nInt(p.distinct.size)}${p.distinct.size >= 5000 ? '+' : ''}</dd></div>
+        ${p.type === 'number' ? `<div><dt>Soma</dt><dd>${esc(showVal(p.sum))}</dd></div>` : ''}</dl>
+      <ol class="cp-vals">${p.sample.length ? p.sample.map(v => `<li>${esc(showVal(v, p.type))}</li>`).join('') : '<li class="hint">sem valores</li>'}</ol></div>`;
+  }
+  let layer = null;
+  function closeLayer() { if (layer) { layer.remove(); layer = null; } }
+  /**
+   * Janela por cima do envio: mostra a coluna do último arquivo ao lado da candidata deste arquivo,
+   * com posição, tipo, exemplos e totais, para decidir qual coluna usar.
+   * ctx: { t, sheet, pick, chosen, onChoose(to|null) }
+   */
+  function openPick(ctx) {
+    const { t, sheet, pick } = ctx;
+    const live = S.live[t.id] || S.data[t.id];
+    const old = live && live.sources ? live.sources.find(x => x.source === pick.source) : null;
+    const known = (t.schema[pick.source] || {}).columns || [];
+    const pOld = old ? profile(old.columns, old.types || (t.schema[pick.source] || {}).types, old.rows, pick.from) : null;
+    const fresh = sheet.columns.filter(c => !known.includes(c));
+    const others = sheet.columns.filter(c => known.includes(c));
+    const rank = list => list.slice().sort((a, b) => similar(pick.from, b) - similar(pick.from, a));
+    let cur = ctx.chosen || pick.to || rank(fresh)[0] || '';
+    const uses = usageOf(t, pick.source, pick.from);
+    closeLayer();
+    layer = document.createElement('div');
+    layer.className = 'cp-layer';
+    const paint = () => {
+      const pNew = cur ? profile(sheet.columns, sheet.types, sheet.rows, cur) : null;
+      const lk = likeness(pOld, pNew);
+      const caseOnly = cur && cur.toLowerCase().trim() === pick.from.toLowerCase().trim();
+      const opt = c => `<option value="${esc(c)}"${c === cur ? ' selected' : ''}>${esc(c)} (${ord(sheet.columns.indexOf(c) + 1)})</option>`;
+      layer.innerHTML = `<div class="scrim" data-cp="close"></div>
+        <div class="modal wide cp-dlg" role="dialog" aria-modal="true" aria-labelledby="cp-h">
+          <div class="m-head"><h2 id="cp-h">Coluna "${esc(pick.from)}"</h2><button class="x" data-cp="close" aria-label="Fechar">×</button></div>
+          <p class="m-sub">${pOld ? `No último arquivo ela era a ${ord(pOld.pos)} coluna.` : 'Ela existia nos arquivos anteriores.'} Neste arquivo não veio nenhuma coluna com esse nome exato.
+            ${uses.length ? `<br><b>Usada em:</b> ${esc(uses.join(', '))}.` : '<br>Ela não é usada nas tabelas; trocar ou não, nada muda no report.'}</p>
+          <div class="cp-grid">
+            ${profHtml(pOld, `Último arquivo: <b>${esc(pick.from)}</b>`)}
+            <div class="cp-mid" aria-hidden="true">→</div>
+            <div class="cp-right">
+              <label class="fld"><span class="fl">Coluna deste arquivo para usar no lugar</span>
+                <select id="cp-sel"><option value="">Escolha uma coluna…</option>
+                  ${fresh.length ? `<optgroup label="Colunas novas neste arquivo">${rank(fresh).map(opt).join('')}</optgroup>` : ''}
+                  <optgroup label="Colunas que já existiam">${rank(others).map(opt).join('')}</optgroup>
+                </select></label>
+              ${profHtml(pNew, cur ? `Este arquivo: <b>${esc(cur)}</b>` : 'Este arquivo')}
+            </div>
+          </div>
+          ${caseOnly ? '<p class="cp-note ok">Mesmo nome; só mudaram letras maiúsculas e minúsculas.</p>' : ''}
+          ${lk ? `<p class="cp-note ${lk.ok ? 'ok' : 'bad'}">${esc(lk.text)}</p>` : ''}
+          ${cur && others.includes(cur) ? `<p class="cp-note bad">"${esc(cur)}" já é uma coluna do relatório. Usá-la aqui faz as duas apontarem para os mesmos dados.</p>` : ''}
+          <div class="m-actions">
+            <button class="btn" data-cp="none">${pick.used ? 'Seguir sem esta coluna' : 'Não trocar'}</button>
+            <button class="btn primary" data-cp="use"${cur ? '' : ' disabled'}>${cur ? `Usar "${esc(cur)}"` : 'Usar esta coluna'}</button>
+          </div>
+        </div>`;
+      layer.querySelector('#cp-sel').onchange = e => { cur = e.target.value; paint(); const s2 = layer.querySelector('#cp-sel'); if (s2) s2.focus(); };
+    };
+    paint();
+    layer.addEventListener('click', e => {
+      const b = e.target.closest('[data-cp]'); if (!b) return;
+      const a = b.dataset.cp;
+      if (a === 'use' && cur) { closeLayer(); ctx.onChoose(cur); }
+      else if (a === 'none') { closeLayer(); ctx.onChoose(null); }
+      else if (a === 'close') closeLayer();
+    });
+    layer.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeLayer(); } }, true);
+    document.body.appendChild(layer);
+    setTimeout(() => { const f = layer && layer.querySelector('#cp-sel'); if (f) f.focus(); }, 30);
+  }
+
   function render(res) {
     if (!res.items.length) return `<div class="up-checks ok"><p><b>Arquivo conferido.</b> Mesmas colunas, na mesma posição${res.fileDate ? `, arquivo de ${fmtD(res.fileDate)}` : ''}.</p></div>`;
     const lv = { bad: 'Atenção', warn: 'Aviso', info: 'Informação' };
     const order = { bad: 0, warn: 1, info: 2 };
     return `<div class="up-checks"><p class="up-ck-h"><b>Conferência do arquivo</b> comparado com o último enviado</p><ul>${res.items.slice().sort((a, b) => order[a.level] - order[b.level]).map((it, i) => `
-      <li class="lv-${it.level}"><span class="up-ck-t">${lv[it.level]}</span><span>${esc(it.text)}${it.fix ? ` <button class="btn sm" data-act="up-fix" data-i="${res.items.indexOf(it)}">Usar "${esc(it.fix.to)}" no lugar de "${esc(it.fix.from)}" em todas as tabelas</button>` : ''}</span></li>`).join('')}</ul></div>`;
+      <li class="lv-${it.level}"><span class="up-ck-t">${lv[it.level]}</span><span>${esc(it.text)}${it.pick ? ` <button class="btn sm" data-act="up-pick" data-i="${res.items.indexOf(it)}">${it.pick.to ? 'Comparar as duas colunas e decidir' : 'Ver e escolher outra coluna'}</button>` : ''}</span></li>`).join('')}</ul></div>`;
   }
 
-  window.Checks = { check, render, renameColumn, fileDate, similar };
+  window.Checks = { check, render, renameColumn, fileDate, similar, openPick, closeLayer, usageOf };
 })();

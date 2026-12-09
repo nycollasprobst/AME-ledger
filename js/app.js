@@ -382,7 +382,7 @@
     const f = root.querySelector('[autofocus]') || root.querySelector('input,button,select,textarea');
     if (f) setTimeout(() => f.focus(), 30);
   }
-  function closeModal() { const r = $('#modal-root'); r.hidden = true; r.innerHTML = ''; }
+  function closeModal() { const r = $('#modal-root'); r.hidden = true; r.innerHTML = ''; if (window.Checks) window.Checks.closeLayer(); }
   function toast(msg, bad) {
     const el = $('#toast');
     el.textContent = msg; el.className = 'toast show' + (bad ? ' bad' : '');
@@ -601,7 +601,7 @@
     return new Date(m.uploadedAt) > new Date(seen) ? { cls: 'new', label: 'Updated since your last visit' } : null;
   }
   /** Ícone e título da aba do navegador: logo, nome do report aberto e ponto vermelho se houver atualização pendente. */
-  // O ícone da aba gira meia-volta a cada 3 s, como o logo; o ponto vermelho (atualização pendente) não gira.
+  // Ícone da aba: o logo parado, com ponto vermelho quando há atualização pendente.
   let favDue = false, favAng = 0, favLink = null;
   const favCv = document.createElement('canvas'); favCv.width = favCv.height = 64;
   function drawFav(ang) {
@@ -623,22 +623,6 @@
     if (document.title !== title) document.title = title;
     if (due !== favDue || !favLink) { favDue = due; drawFav(favAng); }
   }
-  (function spinFav() {
-    const still = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setInterval(() => {
-      if (still() || !favLink) return;
-      const from = favAng, to = favAng + 180;
-      favAng = to % 360;
-      if (document.hidden) { drawFav(favAng); return; } // em segundo plano o navegador desacelera os timers: só vira
-      const t0 = performance.now(), dur = 800;
-      const step = () => {
-        const k = Math.min(1, (performance.now() - t0) / dur), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-        drawFav(from + (to - from) * e);
-        if (k < 1) setTimeout(step, 50);
-      };
-      step();
-    }, 3000);
-  })();
   function renderTabs() {
     paintFavicon();
     const el = $('#trk'); if (!el) return;
@@ -1759,14 +1743,23 @@
       if (sc) { sc.columns = sc.columns.map(c => c === f.from ? f.to : c); if (sc.types && f.from in sc.types) { sc.types[f.to] = sc.types[f.from]; delete sc.types[f.from]; } }
     };
     const applyPending = () => { if (!pend.length) return; pend.forEach(f => applyRename(t, f)); pend.length = 0; dirty({ now: true }); };
-    $('#up-res').onclick = e => {
-      const b = e.target.closest('[data-act=up-fix]'); if (!b) return;
-      const it = ck.items[+b.dataset.i]; if (!it || !it.fix) return;
-      pend.push(it.fix);
+    const repaintChecks = () => {
       const clone = JSON.parse(JSON.stringify(t)); pend.forEach(f => applyRename(clone, f));
       ck.items = window.Checks.check(clone, sheets, file).items;
-      $('#up-checks').innerHTML = window.Checks.render(ck) + `<p class="m-sub">Ao enviar, ${pend.map(f => `"${esc(f.from)}" passa a ser "${esc(f.to)}"`).join(' e ')} em todas as tabelas, filtros e gráficos.</p>`;
+      $('#up-checks').innerHTML = window.Checks.render(ck) + (pend.length ? `<div class="up-pend"><b>Ao enviar:</b><ul>${pend.map((f, i) => `<li>"${esc(f.from)}" passa a ser "${esc(f.to)}" em todas as tabelas, filtros e gráficos <button class="link" data-act="up-undo" data-i="${i}">desfazer</button></li>`).join('')}</ul></div>` : '');
       $('#up-go').textContent = goLabel();
+    };
+    $('#up-res').onclick = e => {
+      const u = e.target.closest('[data-act=up-undo]');
+      if (u) { pend.splice(+u.dataset.i, 1); repaintChecks(); return; }
+      const b = e.target.closest('[data-act=up-pick]'); if (!b) return;
+      const it = ck.items[+b.dataset.i]; if (!it || !it.pick) return;
+      const sheet = sheets.find(x => x.source === it.pick.source);
+      window.Checks.openPick({ t, sheet, pick: it.pick, onChoose: to => {
+        if (!to) { toast(it.pick.used ? `Segue sem "${it.pick.from}"; as tabelas que usam essa coluna ficam sem esses dados.` : 'Nada muda.'); return; }
+        pend.push({ source: it.pick.source, from: it.pick.from, to });
+        repaintChecks();
+      } });
     };
     $('#up-go').onclick = async () => {
       const pick = $$('#up-res input[data-sheet]').filter(x => x.checked && !x.disabled).map(x => sheets[+x.dataset.sheet]);

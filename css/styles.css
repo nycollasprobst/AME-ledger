@@ -1162,3 +1162,26 @@ kbd { font: 600 12px/1 var(--f-ui); }
 .hx-bar::-webkit-scrollbar-thumb { background: #9aa3aa; border-radius: 6px; border: 2px solid var(--panel); }
 .hx-bar::-webkit-scrollbar-thumb:hover { background: #6d767d; }
 .hx-bar::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- comparar colunas (por cima do envio) ---------- */
+.cp-layer { position: fixed; inset: 0; z-index: 140; display: grid; place-items: center; padding: 20px; }
+.cp-layer .scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .45); }
+.cp-dlg { width: min(880px, 100%); }
+.cp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); gap: 12px; align-items: start; }
+.cp-mid { align-self: center; text-align: center; font-size: 22px; color: var(--ink-2); }
+.cp-right { display: grid; gap: 10px; }
+.cp-col { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel-2); }
+.cp-col h4 { margin: 0; font-size: 14px; font-weight: 500; }
+.cp-col dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+.cp-col dl div { display: grid; gap: 1px; }
+.cp-col dt { font-size: 11.5px; color: var(--ink-2); }
+.cp-col dd { margin: 0; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cp-vals { margin: 0; padding: 0; list-style: none; display: grid; border-top: 1px solid var(--rule-2); }
+.cp-vals li { padding: 5px 0; border-bottom: 1px solid var(--rule-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.cp-vals li:last-child { border-bottom: 0; }
+.cp-note { margin: 0; padding: 9px 12px; border-radius: 4px; font-size: 13.5px; border-left: 3px solid var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
+.cp-note.bad { border-left-color: var(--amber); background: color-mix(in srgb, var(--amber) 12%, transparent); }
+.up-pend { margin-top: 8px; padding: 10px 14px; border: 1px solid var(--rule); border-radius: 4px; background: var(--panel-2); font-size: 13px; }
+.up-pend ul { margin: 6px 0 0; padding-left: 18px; }
+.up-pend .link { margin-left: 6px; font-size: 12.5px; }
+@media (max-width: 720px) { .cp-grid { grid-template-columns: 1fr; } .cp-mid { transform: rotate(90deg); } }
