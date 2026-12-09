@@ -601,21 +601,44 @@
     return new Date(m.uploadedAt) > new Date(seen) ? { cls: 'new', label: 'Updated since your last visit' } : null;
   }
   /** Ícone e título da aba do navegador: logo, nome do report aberto e ponto vermelho se houver atualização pendente. */
-  let favLast = '';
+  // O ícone da aba gira meia-volta a cada 3 s, como o logo; o ponto vermelho (atualização pendente) não gira.
+  let favDue = false, favAng = 0, favLink = null;
+  const favCv = document.createElement('canvas'); favCv.width = favCv.height = 64;
+  function drawFav(ang) {
+    const c = favCv.getContext('2d'); if (!c) return;
+    c.clearRect(0, 0, 64, 64);
+    c.beginPath(); c.arc(32, 32, 30, 0, Math.PI * 2); c.fillStyle = '#000'; c.fill();
+    const quad = [['#fff', -90], ['#000', 0], ['#fff', 90], ['#d81e13', 180]];
+    quad.forEach(([col, st]) => { const a0 = (st + ang) * Math.PI / 180; c.beginPath(); c.moveTo(32, 32); c.arc(32, 32, 25, a0, a0 + Math.PI / 2); c.closePath(); c.fillStyle = col; c.fill(); });
+    c.beginPath(); c.arc(32, 32, 25, 0, Math.PI * 2); c.lineWidth = 3.5; c.strokeStyle = '#fff'; c.stroke();
+    if (favDue) { c.beginPath(); c.arc(51, 13, 11, 0, Math.PI * 2); c.fillStyle = '#d81e13'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#fff'; c.stroke(); }
+    if (!favLink) { favLink = document.querySelector('link[rel=icon]') || document.createElement('link'); favLink.rel = 'icon'; if (!favLink.parentNode) document.head.appendChild(favLink); }
+    favLink.type = 'image/png';
+    favLink.href = favCv.toDataURL('image/png');
+  }
   function paintFavicon() {
     const t = S.ready && S.tid ? T(S.tid) : null;
-    const due = S.ready && trackers().some(x => updatePending(x));
+    const due = !!(S.ready && trackers().some(x => updatePending(x)));
     const title = (due ? '\u25CF ' : '') + (t ? t.name + ' \u00B7 ' : '') + 'AME Ledger';
     if (document.title !== title) document.title = title;
-    if (favLast === String(due)) return;
-    favLast = String(due);
-    const dot = due ? '<circle cx="25.5" cy="6.5" r="6" fill="#d81e13" stroke="#fff" stroke-width="2"/>' : '';
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#000"/><circle cx="16" cy="16" r="12.5" fill="#fff"/><path d="M16 16V5a11 11 0 0 1 11 11z" fill="#fff"/><path d="M16 16h11a11 11 0 0 1-11 11z" fill="#000"/><path d="M16 16V27A11 11 0 0 1 5 16z" fill="#fff"/><path d="M16 16H5A11 11 0 0 1 16 5z" fill="#d81e13"/>${dot}</svg>`;
-    let ln = document.querySelector('link[rel=icon]');
-    if (!ln) { ln = document.createElement('link'); ln.rel = 'icon'; document.head.appendChild(ln); }
-    ln.type = 'image/svg+xml';
-    ln.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+    if (due !== favDue || !favLink) { favDue = due; drawFav(favAng); }
   }
+  (function spinFav() {
+    const still = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setInterval(() => {
+      if (still() || !favLink) return;
+      const from = favAng, to = favAng + 180;
+      favAng = to % 360;
+      if (document.hidden) { drawFav(favAng); return; } // em segundo plano o navegador desacelera os timers: só vira
+      const t0 = performance.now(), dur = 800;
+      const step = () => {
+        const k = Math.min(1, (performance.now() - t0) / dur), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+        drawFav(from + (to - from) * e);
+        if (k < 1) setTimeout(step, 50);
+      };
+      step();
+    }, 3000);
+  })();
   function renderTabs() {
     paintFavicon();
     const el = $('#trk'); if (!el) return;
@@ -856,6 +879,13 @@
     const kp = (v.kpis || []).filter(k => k.agg);
     root.querySelector('.vb-kpis').innerHTML = kp.length ? kpiBand(kp, rows, typeOf, meta, ref, v) : '';
     root.querySelector('.vb-kpis').hidden = !kp.length;
+    if (kp.length && window.Hist && !S.hist[t.id]) {
+      // carrega o histórico uma vez para as mini tendências e redesenha só os indicadores
+      window.Hist.list(t).then(() => {
+        const r2 = $(`.vb[data-vid="${CSS.escape(v.id)}"] .vb-kpis`);
+        if (r2 && S.hist[t.id] && (S.hist[t.id].entries || []).length) { const x = viewRows(t, v); r2.innerHTML = kpiBand(kp, x.rows, x.typeOf, x.meta, x.ref, v); }
+      }).catch(() => {});
+    }
     root.querySelector('.vb-table').innerHTML = v.type === 'pivot' ? pivotTable(t, v, rows, typeOf, meta) : listTable(t, v, rows, typeOf, meta);
     freeze(root.querySelector('.vb-table'));
   }
@@ -882,6 +912,35 @@
     if (nm.length <= 3) return nm.length === 1 ? nm[0] : nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1];
     return `${sel.length} of ${opts.length} periods`;
   }
+  /** Mini tendência do indicador: primeiro report de cada um dos meses anteriores (até 5) e o valor de agora. */
+  function spark(v, i, cur, kind) {
+    if (!v || typeof cur !== 'number' || !isFinite(cur)) return '';
+    const t = T(), h = S.hist[t.id];
+    if (!h || !h.entries || !h.entries.length) return '';
+    // com filtros do leitor ligados, o número não é comparável com o histórico
+    const qf = S.ui.qf[v.id] || {}, hf = (S.ui.hf || {})[v.id] || {};
+    if ((S.ui.q[v.id] || '').trim() || Object.keys(qf).some(c => (qf[c] || []).length) || Object.keys(hf).length) return '';
+    const d = S.data[t.id], now = d && d.meta && d.meta.uploadedAt ? new Date(d.meta.uploadedAt) : new Date();
+    const curK = now.getFullYear() * 12 + now.getMonth();
+    const first = new Map();
+    h.entries.forEach(e => { const dt = new Date(e.uploadedAt), k = dt.getFullYear() * 12 + dt.getMonth(); if (k >= curK) return; if (!first.has(k) || new Date(first.get(k).uploadedAt) > dt) first.set(k, e); });
+    const id = v.id + '|k' + i;
+    const pts = [...first.keys()].sort((a, b) => a - b).slice(-5).map(k => { const m = (first.get(k).summary || []).find(x => x.id === id); return m && typeof m.value === 'number' ? { k, v: m.value } : null; }).filter(Boolean);
+    if (!pts.length) return '';
+    pts.push({ k: curK, v: cur });
+    const W = kind === 'big' ? 200 : 64, H = kind === 'big' ? 34 : 18, pad = 3;
+    const vs = pts.map(p => p.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+    const xy = pts.map((p, j) => [pad + (W - 2 * pad) * (j / (pts.length - 1)), H - pad - (H - 2 * pad) * ((p.v - lo) / span)]);
+    const line = xy.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ');
+    const last = xy[xy.length - 1];
+    const base = pts[0].v, diff = cur - base, pc = base ? diff / Math.abs(base) : null;
+    const mon = k => new Date(Math.floor(k / 12), k % 12, 1).toLocaleDateString('en-US', { month: 'short' });
+    const txt = `${diff > 0 ? '▲' : diff < 0 ? '▼' : '='} ${pc !== null && isFinite(pc) ? (Math.abs(pc) * 100).toFixed(1) + '%' : ''} since ${mon(pts[0].k)}`;
+    const tip = pts.map(p => `${mon(p.k)}: ${fv(p.v, 'compact', 'number')}`).join(' · ');
+    const svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${line}" fill="none" vector-effect="non-scaling-stroke"/><path class="sp-end" d="M${last[0].toFixed(1)} ${last[1].toFixed(1)}h0" vector-effect="non-scaling-stroke"/></svg>`;
+    if (kind === 'big') return `<div class="spark big" title="${esc('First report of each month, and now. ' + tip)}">${svg}<span>${esc(mon(pts[0].k))}–${esc(mon(curK))}, ${esc(txt)}</span></div>`;
+    return `<span class="spark mini" title="${esc(txt + '. ' + tip)}">${svg}</span>`;
+  }
   function kpiBand(kp, rows, typeOf, meta, ref, v) {
     const [first, ...rest] = kp;
     const sub = k => k.agg === 'count' ? 'Rows' : `${E.AGG_LABEL[k.agg]} of ${labelOf(meta, k.col)}`;
@@ -897,13 +956,14 @@
           ${canPick ? `<button class="kpi-f${sel ? ' on' : ''}" data-act="kpi-f" aria-expanded="false" aria-label="Filter by ${esc(pickLabel)}" title="Filter by ${esc(pickLabel)}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 2h10L7.2 6.6V10L4.8 11V6.6z"/></svg></button>` : ''}
         </div>
         ${kpiNum(first, rows, typeOf, ref, sel, (v ? v.id : '') + ':0')}
+        ${!sel ? spark(v, 0, kpiRaw(first, rows, typeOf, ref).val, 'big') : ''}
         ${canPick ? `<div class="kpi-pop" role="dialog" aria-label="Filter by ${esc(pickLabel)}" hidden>
           <span class="kpi-pop-h">${esc(pickLabel)}</span>
           <label class="kp-all"><input type="checkbox" data-act="kpi-all" ${!sel ? 'checked' : ''}><span>All</span></label>
           ${opts.map(x => `<label><input type="checkbox" data-act="kpi-pick" value="${esc(x)}" ${!sel || sel.includes(x) ? 'checked' : ''}><span>${esc(x || E.EMPTY_LABEL)}</span></label>`).join('')}
         </div>` : ''}
       </div>
-      ${rest.length ? `<div class="kpi-strips">${rest.map((k, i) => `<div class="kpi-s"><span>${esc(k.label || sub(k))}</span>${kpiNum(k, rows, typeOf, ref, null, (v ? v.id : '') + ':' + (i + 1))}</div>`).join('')}</div>` : ''}`;
+      ${rest.length ? `<div class="kpi-strips">${rest.map((k, i) => `<div class="kpi-s"><span>${esc(k.label || sub(k))}</span>${spark(v, i + 1, kpiRaw(k, rows, typeOf, ref).val, 'mini')}${kpiNum(k, rows, typeOf, ref, null, (v ? v.id : '') + ':' + (i + 1))}</div>`).join('')}</div>` : ''}`;
   }
 
   // ---------- tabela de linhas ----------
@@ -1637,6 +1697,7 @@
     let sheets;
     try { sheets = await parseWorkbook(file, t); }
     catch (e) { box.innerHTML = `<p class="err">Não consegui ler o arquivo: ${esc(e.message)}</p>`; return; }
+    if (!document.contains(box)) return; // a janela foi fechada ou trocada enquanto o arquivo era lido
     const ignoredNote = sheets.ignored.length ? `<p class="m-sub">Ignorada(s), como configurado: ${sheets.ignored.map(esc).join(', ')}.</p>` : '';
     if (!sheets.length) { box.innerHTML = `<p class="err">Não encontrei nenhuma aba com cabeçalho neste arquivo.</p>${ignoredNote}`; return; }
     const used = new Set();
@@ -1683,7 +1744,8 @@
       <div class="up-hist-d" hidden><label class="fld"><span class="fl">Data do report</span><input type="date" id="up-hist-date"></label></div>
       <div class="prog" hidden><div></div></div>
       <div class="m-actions"><button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" id="up-go">Enviar e atualizar o tracker</button></div>`;
-    const hb = $('#up-hist');
+    const hb = box.querySelector('#up-hist');
+    if (!hb) return;
     const goLabel = () => hb.checked ? 'Guardar no histórico' : ck.items.some(x => x.level === 'bad') ? 'Enviar mesmo assim' : 'Enviar e atualizar o tracker';
     $('#up-go').textContent = goLabel();
     const pad = n => String(n).padStart(2, '0');
@@ -1890,7 +1952,7 @@
     const vb = el.closest('.vb'), v = vb && t ? viewOf(t, vb.dataset.vid) : null;
     switch (act) {
       case 'reload': location.reload(); break;
-      case 'tracker': S.tid = el.dataset.id; A.LS.set('razao.tracker', S.tid); history.replaceState(null, '', '#' + S.tid); S.edit = { kind: 'view', id: null }; render(); break;
+      case 'tracker': S.tid = el.dataset.id; A.LS.set('razao.tracker', S.tid); history.replaceState(null, '', '#' + S.tid); if (!['report', 'mail', 'access', 'activity', 'health', 'backup', 'prefs'].includes(S.edit.kind)) S.edit = { kind: 'view', id: null }; render(); break;
       case 'mode': setMode(el.dataset.m); break;
       case 'qs': if (window.QuickSearch) window.QuickSearch.open(); break;
       case 'theme': {
@@ -2007,6 +2069,57 @@
   window.addEventListener('resize', () => placeHf());
   document.addEventListener('scroll', e => { if (!(e.target.closest && e.target.closest('#hf-pop'))) placeHf(); }, true);
   window.addEventListener('hashchange', () => { const h = location.hash.replace('#', ''); if (S.ready && T(h) && h !== S.tid) { S.tid = h; render(); } });
+
+  // ================= arrastar o arquivo para qualquer lugar =================
+  function dropTargets() {
+    const out = [];
+    trackers().forEach(tr => {
+      out.push({ tid: tr.id, kind: 'main', label: tr.name, sub: 'arquivo principal' });
+      (tr.suppFiles || []).forEach(f => out.push({ tid: tr.id, kind: 'supp', fid: f.id, label: f.name, sub: 'arquivo de apoio do ' + tr.name }));
+    });
+    return out;
+  }
+  function guessTarget(name, list) {
+    const n = name.toLowerCase();
+    const score = x => {
+      if (x.kind === 'supp') return n.includes(x.label.toLowerCase().split(/\s+/)[0]) ? 3 : 0;
+      const words = x.label.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 1 && !['on', 'the', 'ame'].includes(w));
+      return words.filter(w => n.includes(w)).length;
+    };
+    let best = null, bs = 0;
+    list.forEach((x, i) => { const sc = score(x); if (sc > bs) { bs = sc; best = i; } });
+    return best;
+  }
+  function askDrop(file) {
+    const list = dropTargets(), g = guessTarget(file.name, list);
+    modal(`<div class="m-head"><h2>Qual arquivo é este?</h2><button class="x" data-act="modal-close" aria-label="Close">×</button></div>
+      <p class="m-sub"><b>${esc(file.name)}</b></p>
+      <div class="dt-list">${list.map((x, i) => `<button class="dt-opt${i === g ? ' sug' : ''}" data-i="${i}"><b>${esc(x.label)}</b><span>${esc(x.sub)}</span>${i === g ? '<em>sugerido pelo nome</em>' : ''}</button>`).join('')}</div>`);
+    $$('.dt-opt').forEach(b => b.onclick = () => {
+      const x = list[Number(b.dataset.i)];
+      closeModal();
+      if (x.tid !== S.tid) { S.tid = x.tid; A.LS.set('razao.tracker', x.tid); history.replaceState(null, '', '#' + x.tid); render(); }
+      setTimeout(() => x.kind === 'supp' ? openSupp(x.fid, file) : openUpload(file), 30);
+    });
+    const sug = $('.dt-opt.sug'); if (sug) sug.focus();
+  }
+  let dragN = 0;
+  const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  const dropOk = () => S.ready && S.devOk && $('#modal-root').hidden && !$('#bk-drop');
+  function dropVeil(on) {
+    let v = $('#drop-veil');
+    if (on && !v) { v = document.createElement('div'); v.id = 'drop-veil'; v.className = 'drop-veil'; const names = dropTargets().map(x => x.label); v.innerHTML = `<div><strong>Solte para enviar</strong><span>Em seguida você escolhe qual arquivo é: ${esc(names.slice(0, -1).join(', ') + (names.length > 1 ? ' ou ' : '') + names[names.length - 1])}.</span></div>`; document.body.appendChild(v); }
+    if (!on && v) v.remove();
+  }
+  window.addEventListener('dragenter', e => { if (!hasFiles(e) || !dropOk()) return; dragN++; dropVeil(true); });
+  window.addEventListener('dragleave', () => { if (dragN > 0 && --dragN === 0) dropVeil(false); });
+  window.addEventListener('dragover', e => { if (hasFiles(e) && $('#drop-veil')) e.preventDefault(); });
+  window.addEventListener('drop', e => {
+    if (!$('#drop-veil')) return;
+    e.preventDefault(); dragN = 0; dropVeil(false);
+    const f = e.dataTransfer.files[0];
+    if (f) askDrop(f);
+  });
 
   // ================= modo apresentação =================
   function present(on) {

@@ -22,6 +22,7 @@
     if (kind === 'calc') return t.calcColumns.find(c => c.id === S.edit.id);
     if (kind === 'manual') return t.manualColumns.find(c => c.id === S.edit.id);
     if (kind === 'tracker') return t;
+    if (kind.indexOf('tracker:') === 0) return S.cfg.trackers.find(x => x.id === kind.slice(8));
     if (kind === 'settings') return S.cfg.settings;
     if (kind === 'supp') return (t.suppFiles || []).find(f => f.id === S.edit.id);
     if (kind === 'list') return (S.cfg.lists || {})[S.edit.id];
@@ -678,30 +679,6 @@
     </div>`;
   }
 
-  function edSettings(t) {
-    return `<div class="ed">
-      <div class="ed-head"><h2>Ajustes</h2></div>
-      <div data-obj="tracker">${sec('Este tracker',
-        fld('Nome (em inglês, aparece para o leitor)', inp('name', t.name, { nav: 1 })) + fld('Dia de atualização', sel('updateDay', t.updateDay === undefined ? '' : t.updateDay, [['', 'Sem lembrete']].concat(['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].map((d, i) => [i, d])), { type: 'day' }), 'Nesse dia, até o arquivo novo ser enviado, os leitores veem um aviso de que a atualização ainda não entrou.') + fld('Texto da frequência (em inglês, aparece para o leitor)', inp('cadence', t.cadence, { nav: 1, ph: 'Every Monday' })) + fld('Subtítulo (em inglês, aparece para o leitor)', inp('blurb', t.blurb)))}</div>
-      <div data-obj="tracker">${sec('Aviso por e-mail',
-        fld('Para', inp('notify.to', (t.notify || {}).to, { ph: 'nome@orange.com' }), 'Quem recebe o aviso de que o ' + t.name + ' está pronto. Separe vários com vírgula. Só endereços @orange.com.') +
-        fld('Cópia', inp('notify.cc', (t.notify || {}).cc, { ph: 'opcional' })) +
-        `<div class="addrow"><button class="btn ghost" data-act="ntf-open">Ver e enviar o aviso agora</button></div>`,
-        'Depois de cada arquivo novo, aparece no modo Developer uma caixa para enviar o aviso. Você vê o e-mail antes de mandar.')}</div>
-      <div data-obj="tracker">${sec('Lembrete se o report não for atualizado',
-        chk('reminder.on', (t.reminder || {}).on !== false, 'Mandar um e-mail de lembrete no dia de atualização') +
-        `<div class="crow"><span class="lead">se até</span>${inp('reminder.time', (t.reminder || {}).time || '11:30', { t: 'time' })}<span class="lead">o arquivo do dia não tiver sido enviado</span></div>` +
-        fld('Para', inp('reminder.to', (t.reminder || {}).to, { ph: 'vazio = administradores (ADMIN_EMAILS)' }), 'Separe vários com vírgula. Só endereços @orange.com.') +
-        remStatus(t),
-        'Funciona mesmo com o site fechado: o Apps Script confere a cada 15 minutos. Vale para os dois trackers, cada um no seu dia.')}</div>
-      <div data-obj="settings">${sec('Formato dos números e datas', fld('Padrão', sel('locale', S.cfg.settings.locale, [['pt-BR', 'Brasil (1.234,56 e 08/12/2026)'], ['en-US', 'EUA (1,234.56 e 12/08/2026)'], ['en-GB', 'Reino Unido (1,234.56 e 08/12/2026)']], { rr: 1 })))}</div>
-      ${sec('Cópia de segurança da configuração',
-        `<p class="hint">Todas as tabelas, filtros e colunas dos dois trackers num texto só. O Apps Script já guarda as últimas 20 versões na aba _history; isto é uma cópia extra.</p>
-         <div class="addrow"><button class="btn ghost" data-act="export-config">Ver configuração</button><button class="btn ghost" data-act="import-config">Colar configuração</button></div>`)}
-      ${sec('Sessão', `<div class="addrow"><button class="btn ghost" data-act="logout">${A.A.isLocal ? 'Ir para leitura' : 'Sair e esquecer a senha neste navegador'}</button></div>`)}
-    </div>`;
-  }
-
   // ----- lembrete automático -----
   let REM = null, remBusy = false;
   async function loadRem(force) {
@@ -709,18 +686,8 @@
     remBusy = true;
     try { REM = await A.A.reminderStatus(); } catch (e) { REM = { error: e.message }; }
     remBusy = false;
-    if (S.edit.kind === 'settings') rerenderEditor(A.T());
+    if (S.edit.kind === 'mail') rerenderEditor(A.T());
   }
-  function remStatus(t) {
-    if (A.A.isLocal) return '<p class="hint">Os lembretes funcionam quando a URL do Apps Script está configurada.</p>';
-    if (!REM) { loadRem(); return '<p class="hint">Verificando os lembretes…</p>'; }
-    if (REM.error) return /Unknown action/i.test(REM.error) ? '<p class="err">O Apps Script ainda não tem os lembretes. Cole o Code.gs novo e implante uma nova versão.</p>' : `<p class="err">Não consegui verificar: ${esc(REM.error)}</p>`;
-    const last = (REM.sent || []).filter(x => x.key.indexOf(t.id + '_') === 0).pop();
-    return `<div class="rem-st ${REM.active ? 'on' : 'off'}"><b>${REM.active ? 'Lembretes automáticos ativos.' : 'Lembretes automáticos desligados no Apps Script.'}</b>
-      ${last ? `<span>Último lembrete do ${esc(t.name)}: ${esc(new Date(last.at).toLocaleString(A.locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</span>` : ''}
-      <div class="addrow">${REM.active ? '' : '<button class="btn primary sm" data-act="rem-setup">Ativar lembretes</button>'}<button class="btn ghost sm" data-act="rem-test">Mandar um lembrete de teste agora</button></div></div>`;
-  }
-
   // ================= atividade =================
   let ACT = null, actBusy = false;
   const ACT_KINDS = [['', 'Tudo'], ['upload', 'Arquivos'], ['config', 'Configuração'], ['note', 'Comentários'], ['history', 'Histórico'], ['access', 'Acesso'], ['email', 'E-mails'], ['reminder', 'Lembretes'], ['signin', 'Entradas']];
@@ -732,10 +699,10 @@
     if (S.edit.kind === 'activity') render(A.T());
   }
   function edActivity() {
-    const head = `<div class="ed-head"><h2>Atividade</h2><div class="ed-acts"><button class="btn ghost sm" data-act="act-reload">Atualizar</button></div></div>`;
-    if (A.A.isLocal) return `<div class="ed">${head}<p class="hint">O registro de atividade funciona quando a URL do Apps Script está configurada.</p></div>`;
-    if (!ACT) { loadAct(); return `<div class="ed">${head}<div class="state small"><div class="spin"></div><p>Carregando…</p></div></div>`; }
-    if (ACT.error) return `<div class="ed">${head}<p class="err">${/Unknown action/i.test(ACT.error) ? 'O Apps Script ainda não tem o registro de atividade. Cole o Code.gs novo e implante uma nova versão.' : 'Não consegui carregar: ' + esc(ACT.error)}</p></div>`;
+    const head = admHead('Atividade', 'Quem enviou arquivos, mudou a configuração, editou comentários e mudou acessos, e quando. As últimas 5.000 ações ficam na aba _activity da planilha.', '<button class="btn ghost sm" data-act="act-reload">Atualizar</button>');
+    if (A.A.isLocal) return `<div class="ed adm">${head}<p class="hint">O registro de atividade funciona quando a URL do Apps Script está configurada.</p></div>`;
+    if (!ACT) { loadAct(); return `<div class="ed adm">${head}<div class="state small"><div class="spin"></div><p>Carregando…</p></div></div>`; }
+    if (ACT.error) return `<div class="ed adm">${head}<p class="err">${/Unknown action/i.test(ACT.error) ? 'O Apps Script ainda não tem o registro de atividade. Cole o Code.gs novo e implante uma nova versão.' : 'Não consegui carregar: ' + esc(ACT.error)}</p></div>`;
     const kind = S.ui.actKind || '', q = (S.ui.actQ || '').toLowerCase();
     const items = (ACT.items || []).filter(x => (!kind || x.action === kind) && (!q || (x.who + ' ' + x.detail).toLowerCase().includes(q)));
     const L = Object.fromEntries(ACT_KINDS);
@@ -745,8 +712,7 @@
       const sep = day !== lastDay ? `<li class="act-day">${esc(day)}</li>` : ''; lastDay = day;
       return sep + `<li class="act-it k-${esc(x.action)}"><span class="act-t">${esc(d.toLocaleTimeString(A.locale(), { hour: '2-digit', minute: '2-digit' }))}</span><span class="act-k">${esc(L[x.action] || x.action)}</span><span class="act-d"><b>${esc(x.who || 'Automático')}</b> ${esc(x.detail)}</span></li>`;
     }).join('');
-    return `<div class="ed">${head}
-      <p class="hint">Quem enviou arquivos, mudou a configuração, editou comentários, mudou acessos e quando. As últimas 5.000 ações ficam guardadas na aba _activity da planilha.</p>
+    return `<div class="ed adm">${head}
       <div class="act-f"><div class="ch-pre">${ACT_KINDS.map(([k, l]) => `<button data-act="act-kind" data-k="${k}" class="${kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <input type="search" data-act="act-q" placeholder="Procurar pessoa ou detalhe" value="${esc(S.ui.actQ || '')}"></div>
       ${items.length ? `<ol class="act-list">${rows}</ol>` : '<p class="hint">Nada encontrado.</p>'}
@@ -872,8 +838,8 @@
     if (!ACC) { loadAccess(); return `<div class="ed"><div class="ed-head"><h2>Quem tem acesso</h2></div><div class="state small"><div class="spin"></div><p>Carregando…</p></div></div>`; }
     if (ACC.error) return `<div class="ed"><div class="ed-head"><h2>Quem tem acesso</h2></div><p class="err">Não consegui carregar a lista: ${esc(ACC.error)}</p><button class="btn ghost" data-act="acc-reload">Tentar de novo</button></div>`;
     const dom = (ACC.domains || []).map(d => '@' + d).join(' or ');
-    return `<div class="ed">
-      <div class="ed-head"><h2>Quem tem acesso</h2></div>
+    return `<div class="ed adm">
+      ${admHead('Quem tem acesso', 'Quem pode entrar no site com o código enviado por e-mail.')}
       ${ACC.open ? `<div class="upd acc-open"><div class="upd-t"><strong>Neste momento, qualquer pessoa com e-mail ${esc(dom)} consegue entrar</strong><span>Adicione pessoas abaixo, ou coloque o seu e-mail em ADMIN_EMAILS no Apps Script, para limitar o acesso à lista.</span></div></div>` : ''}
       ${sec('Adicionar pessoa', `<p class="hint">A pessoa entra com este e-mail e um código de uso único. Só endereços ${esc(dom)} podem ser adicionados. Vale na hora.</p>
         <form class="crow" id="acc-form"><input type="email" id="acc-email" placeholder="name${ACC.domains && ACC.domains[0] ? '@' + esc(ACC.domains[0]) : ''}" aria-label="E-mail a adicionar"><button class="btn primary"${accBusy ? ' disabled' : ''}>Adicionar</button></form>`)}
@@ -881,6 +847,7 @@
         ${(ACC.admins || []).map(e => `<div class="acc-row"><span>${esc(e)}</span><span class="tag">Admin, definido no Apps Script</span></div>`).join('')}
         ${(ACC.emails || []).map(e => `<div class="acc-row"><span>${esc(e)}</span><button class="btn ghost sm danger" data-act="acc-del" data-email="${esc(e)}"${accBusy ? ' disabled' : ''}>Remover acesso</button></div>`).join('') || '<p class="hint">Ninguém adicionado ainda.</p>'}`,
         'Quem é removido fica bloqueado na hora, mesmo se estiver logado.')}
+      <section class="es">${accessPreview()}</section>
     </div>`;
   }
   function accessPreview() {
@@ -914,6 +881,204 @@
     accSave(list, v + ' já pode entrar.' + (list.length === 2 && list[0] === me && v !== me ? ' Você também foi incluído, para não perder o acesso.' : ''));
   });
 
+  // ================= administração =================
+  const ADM = [
+    ['report', 'Este report', 'nome, dia de atualização, textos'],
+    ['mail', 'E-mails e lembretes', 'aviso de pronto e lembrete das 11:30'],
+    ['access', 'Quem tem acesso', 'quem pode entrar e quem está logado'],
+    ['activity', 'Atividade', 'quem fez o quê, e quando'],
+    ['health', 'Saúde do sistema', 'Apps Script, lembretes, limites'],
+    ['backup', 'Cópia de segurança', 'baixar e restaurar a configuração'],
+    ['prefs', 'Preferências', 'formato dos números, sessão'],
+  ];
+  const ADM_KINDS = ADM.map(x => x[0]);
+  const isAdm = k => ADM_KINDS.includes(k);
+  const card = (title, body, hint, cls) => `<section class="adm-card${cls ? ' ' + cls : ''}"><header><h3>${esc(title)}</h3>${hint ? `<p>${esc(hint)}</p>` : ''}</header>${body}</section>`;
+  const admHead = (title, desc, extra) => `<header class="adm-head"><div><h2>${esc(title)}</h2>${desc ? `<p>${esc(desc)}</p>` : ''}</div>${extra || ''}</header>`;
+  const trkSwitch = t => S.cfg.trackers.length > 1 ? `<div class="adm-trk" role="group" aria-label="Report">${S.cfg.trackers.map(x => `<button data-act="tracker" data-id="${esc(x.id)}" class="${x.id === t.id ? 'on' : ''}">${esc(x.name)}</button>`).join('')}</div>` : '';
+  const DAY_PT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+  function edReport(t) {
+    return `<div class="ed adm" data-obj="tracker">
+      ${admHead('Este report', 'O que o leitor vê no topo da página e quando o report deve ser atualizado.', trkSwitch(t))}
+      <div class="adm-grid">
+        ${card('Como aparece para o leitor',
+          fld('Nome (em inglês)', inp('name', t.name, { nav: 1 })) + fld('Subtítulo (em inglês)', inp('blurb', t.blurb)) +
+          `<div class="adm-pv" aria-hidden="true"><b>${esc(t.name)}</b><span>${esc(t.blurb || '')}</span><em>${esc(t.cadence || '')}</em></div>`)}
+        ${card('Atualização',
+          fld('Dia de atualização', sel('updateDay', t.updateDay === undefined ? '' : t.updateDay, [['', 'Sem dia fixo']].concat(DAY_PT.map((d, i) => [i, d])), { type: 'day' })) +
+          fld('Texto da frequência (em inglês)', inp('cadence', t.cadence, { nav: 1, ph: 'Every Monday' }), 'Preenchido sozinho quando você muda o dia; dá para ajustar.'),
+          'Nesse dia, até o arquivo novo entrar, os leitores veem o aviso de atualização pendente e a bolinha vermelha na aba.')}
+      </div>
+    </div>`;
+  }
+
+  function edMail(t) {
+    const trs = S.cfg.trackers;
+    const status = A.A.isLocal ? '<p class="hint">Os e-mails automáticos funcionam quando a URL do Apps Script está configurada.</p>' : remGlobal();
+    const col = tr => {
+      const n = tr.notify || {}, r = tr.reminder || {};
+      const last = REM && !REM.error ? (REM.sent || []).filter(x => x.key.indexOf(tr.id + '_') === 0).pop() : null;
+      return `<section class="adm-card mail-card" data-obj="tracker:${esc(tr.id)}">
+        <header><h3>${esc(tr.name)}</h3><p>${tr.updateDay === '' || tr.updateDay === undefined ? 'Sem dia de atualização' : 'Atualizado toda ' + esc(DAY_PT[tr.updateDay].toLowerCase())}</p></header>
+        <div class="mail-sub"><h4>Aviso de report pronto</h4>
+          ${fld('Para', inp('notify.to', n.to, { ph: 'nome@orange.com' }))}
+          ${fld('Cópia', inp('notify.cc', n.cc, { ph: 'opcional' }))}
+          <div class="addrow"><button class="btn ghost sm" data-act="ntf-open-t" data-t="${esc(tr.id)}">Ver e enviar o aviso agora</button></div></div>
+        <div class="mail-sub"><h4>Lembrete se não for atualizado</h4>
+          ${chk('reminder.on', r.on !== false, 'Mandar lembrete no dia de atualização')}
+          <div class="crow"><span class="lead">se até</span>${inp('reminder.time', r.time || '11:30', { t: 'time' })}<span class="lead">o arquivo não tiver sido enviado</span></div>
+          ${fld('Para', inp('reminder.to', r.to, { ph: 'vazio = administradores (ADMIN_EMAILS)' }))}
+          <div class="addrow"><button class="btn ghost sm" data-act="rem-test" data-t="${esc(tr.id)}">Mandar um lembrete de teste</button>${last ? `<span class="hint">Último lembrete: ${esc(new Date(last.at).toLocaleString(A.locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</span>` : ''}</div></div>
+      </section>`;
+    };
+    return `<div class="ed adm">
+      ${admHead('E-mails e lembretes', 'Quem recebe o aviso de que o report ficou pronto e o lembrete quando ele não é atualizado a tempo. Separe vários endereços com vírgula; só endereços @orange.com.')}
+      ${card('Lembretes automáticos', status, 'Funcionam mesmo com o site fechado: o Apps Script confere a cada 15 minutos.', 'wide')}
+      <div class="adm-grid">${trs.map(col).join('')}</div>
+    </div>`;
+  }
+  function remGlobal() {
+    if (!REM) { loadRem(); return '<p class="hint">Verificando…</p>'; }
+    if (REM.error) return /Unknown action/i.test(REM.error) ? '<p class="err">O Apps Script ainda não tem os lembretes. Cole o Code.gs novo e implante uma nova versão.</p>' : `<p class="err">Não consegui verificar: ${esc(REM.error)}</p>`;
+    return `<div class="rem-st ${REM.active ? 'on' : 'off'}"><b>${REM.active ? 'Ativos.' : 'Desligados no Apps Script.'}</b>${REM.active ? '' : '<div class="addrow"><button class="btn primary sm" data-act="rem-setup">Ativar lembretes</button></div>'}</div>`;
+  }
+
+  function edPrefs() {
+    return `<div class="ed adm">
+      ${admHead('Preferências')}
+      <div class="adm-grid">
+        <div data-obj="settings">${card('Formato dos números e datas', fld('Padrão', sel('locale', S.cfg.settings.locale, [['pt-BR', 'Brasil (1.234,56 e 08/12/2026)'], ['en-US', 'EUA (1,234.56 e 12/08/2026)'], ['en-GB', 'Reino Unido (1,234.56 e 08/12/2026)']], { rr: 1 })), 'Vale para todos os leitores.')}</div>
+        ${card('Sessão', `<div class="addrow"><button class="btn ghost" data-act="logout">${A.A.isLocal ? 'Ir para leitura' : 'Sair e esquecer a senha neste navegador'}</button></div>`, 'A senha de desenvolvedor fica guardada só neste navegador.')}
+      </div>
+    </div>`;
+  }
+
+  // ----- cópia de segurança (arquivo) -----
+  function edBackup() {
+    const nT = S.cfg.trackers.map(tr => `${tr.views.length} tabela${tr.views.length === 1 ? '' : 's'} no ${tr.name}`).join(', ');
+    const nL = Object.values(S.cfg.lists || {}).map(L => `${A.nInt((L.rows || []).length)} linhas na lista ${L.name}`).join(', ');
+    return `<div class="ed adm">
+      ${admHead('Cópia de segurança', 'Um arquivo com toda a configuração: tabelas, colunas calculadas e manuais, filtros, gráficos, e-mails, lembretes e as listas de consulta. Os arquivos enviados (Weekly AR, EBs) não vão junto; eles continuam na planilha e no histórico.')}
+      <div class="adm-grid">
+        ${card('Baixar', `<p class="hint">Hoje: ${esc(nT)}${nL ? '; ' + esc(nL) : ''}.</p><div class="addrow"><button class="btn primary" data-act="bk-down">Baixar cópia de segurança</button></div>`,
+          'Guarde num lugar só seu (OneDrive, pasta pessoal). Como inclui a lista de Account owner, não coloque o arquivo no GitHub.')}
+        ${card('Restaurar', `<label class="drop sm" id="bk-drop"><input type="file" id="bk-in" accept=".json,application/json" hidden><strong>Arraste a cópia aqui</strong><span>ou clique para escolher o arquivo .json</span></label><div id="bk-res"></div>`,
+          'Você vê o que tem no arquivo antes de confirmar. Os dados enviados não mudam.')}
+      </div>
+      <p class="hint">O Apps Script também guarda sozinho as últimas 20 versões da configuração, na aba _history da planilha.</p>
+    </div>`;
+  }
+  function bkFile() {
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    const body = { app: 'AME Ledger', kind: 'config-backup', savedAt: d.toISOString(), by: A.A.email || '', version: A.S.ver || 0, site: window.APP_VERSION || '', config: S.cfg };
+    const blob = new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `AME Ledger - configuracao - ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    A.toast('Cópia de segurança baixada.');
+  }
+  let BK = null;
+  async function bkRead(file) {
+    const box = $('#bk-res'); if (!box) return;
+    try {
+      const j = JSON.parse(await file.text());
+      const c = j && j.config ? j.config : j;
+      if (!c || !Array.isArray(c.trackers) || !c.trackers.length) throw new Error('o arquivo não tem a configuração do AME Ledger.');
+      BK = c;
+      const when = j.savedAt ? new Date(j.savedAt).toLocaleString(A.locale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+      const rows = c.trackers.map(tr => { const cur = S.cfg.trackers.find(x => x.id === tr.id); return `<tr><td>${esc(tr.name)}</td><td class="num">${(tr.views || []).length}</td><td class="num">${cur ? cur.views.length : '–'}</td></tr>`; }).join('') +
+        Object.keys(c.lists || {}).map(id => `<tr><td>Lista ${esc(c.lists[id].name || id)} (linhas)</td><td class="num">${A.nInt((c.lists[id].rows || []).length)}</td><td class="num">${S.cfg.lists && S.cfg.lists[id] ? A.nInt((S.cfg.lists[id].rows || []).length) : '–'}</td></tr>`).join('');
+      box.innerHTML = `<p><b>${esc(file.name)}</b>${when ? `, salva em ${esc(when)}` : ''}${j.by ? ` por ${esc(j.by)}` : ''}.</p>
+        <table class="grid mini"><thead><tr><th></th><th class="num">Na cópia</th><th class="num">Hoje</th></tr></thead><tbody>${rows}</tbody></table>
+        <div class="addrow"><button class="btn danger" data-act="bk-apply">Restaurar esta cópia</button><button class="btn ghost" data-act="bk-cancel">Cancelar</button></div>`;
+    } catch (e) { BK = null; box.innerHTML = `<p class="err">Não consegui ler: ${esc(e.message)}</p>`; }
+  }
+  function bkWire() {
+    const inp = $('#bk-in'), drop = $('#bk-drop');
+    if (!inp || inp._w) return; inp._w = true;
+    inp.onchange = () => inp.files[0] && bkRead(inp.files[0]);
+    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) bkRead(f); });
+  }
+  function applyConfig(c) {
+    S.cfg = c; A.S.cfg = c; window.App.S.cfg = c;
+    c.trackers.forEach(tr => { tr.views = tr.views || []; tr.calcColumns = tr.calcColumns || []; tr.manualColumns = tr.manualColumns || []; tr.schema = tr.schema || {}; tr.typeOverrides = tr.typeOverrides || {}; tr.views.forEach(v => A.normView(v, tr)); });
+    c.settings = c.settings || { locale: 'pt-BR' };
+    if (!c.trackers.find(x => x.id === A.S.tid)) A.S.tid = c.trackers[0].id;
+    S.listV = (S.listV || 0) + 1;
+    A.dirty({ now: true }); A.render();
+  }
+
+  // ----- saúde do sistema -----
+  const GS_EXPECTED = '2026-12-08';
+  let HEALTH = null, healthBusy = false;
+  async function loadHealth(force) {
+    if ((HEALTH && !force) || healthBusy) return;
+    healthBusy = true;
+    let latest = null;
+    try { const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) latest = (await r.json()).v; } catch (e) { /* sem version.json */ }
+    try { HEALTH = await A.A.health(); } catch (e) { HEALTH = { error: e.message }; }
+    HEALTH.siteLatest = latest;
+    healthBusy = false;
+    if (S.edit.kind === 'health') render(A.T()); else rerenderNav(A.T());
+  }
+  function healthChecks() {
+    const H = HEALTH, out = [];
+    const add = (st, title, detail, fix) => out.push({ st, title, detail, fix });
+    const mine = window.APP_VERSION || '';
+    add(!H.siteLatest || H.siteLatest === mine ? 'ok' : 'warn', 'Site', `Versão ${mine || 'desconhecida'}` + (H.siteLatest && H.siteLatest !== mine ? `; há uma mais nova (${H.siteLatest})` : ', a mais recente'), H.siteLatest && H.siteLatest !== mine ? 'Recarregue a página.' : '');
+    if (H.error) {
+      add('bad', 'Apps Script', /Unknown action/i.test(H.error) ? 'O Apps Script é de uma versão anterior a esta página.' : 'Não respondeu: ' + H.error, 'Cole a parte nova do Code.gs e implante uma nova versão.');
+      return out;
+    }
+    add(H.codeVersion >= GS_EXPECTED ? 'ok' : 'bad', 'Apps Script', `Versão ${H.codeVersion || 'desconhecida'}`, H.codeVersion >= GS_EXPECTED ? '' : 'Cole a parte nova do Code.gs e implante uma nova versão.');
+    const rem = (H.triggers || []).some(x => x.fn === 'reminderCheck');
+    add(rem ? 'ok' : 'warn', 'Lembretes automáticos', rem ? 'Ativos; o Apps Script confere a cada 15 minutos.' : 'Desligados.', rem ? '' : 'Em E-mails e lembretes, clique em Ativar lembretes.');
+    if (typeof H.mailQuota === 'number') add(H.mailQuota >= 20 ? 'ok' : H.mailQuota > 0 ? 'warn' : 'bad', 'E-mails restantes hoje', `${A.nInt(H.mailQuota)} (limite diário da conta Google para códigos de entrada, avisos e lembretes)`, H.mailQuota < 20 ? 'Evite reenvios até amanhã; o limite volta a cada 24 horas.' : '');
+    add(H.devKeyDefault ? 'bad' : 'ok', 'Senha de desenvolvedor', H.devKeyDefault ? 'Ainda é a senha de exemplo do Code.gs.' : 'Definida.', H.devKeyDefault ? 'Troque DEV_KEY no topo do Code.gs e implante uma nova versão.' : '');
+    add(H.adminsSet ? 'ok' : 'warn', 'Administradores', H.adminsSet ? `${H.adminsSet} e-mail(s) em ADMIN_EMAILS` : 'ADMIN_EMAILS está vazio.', H.adminsSet ? '' : 'Coloque o seu e-mail em ADMIN_EMAILS no topo do Code.gs: ele recebe os lembretes quando o campo Para está vazio.');
+    S.cfg.trackers.forEach(tr => {
+      const u = (H.uploads || {})[tr.id], late = A.updatePending(tr);
+      add(!u ? 'warn' : late ? 'warn' : 'ok', 'Último envio: ' + tr.name, u ? `${u.file}, ${A.nInt(u.rows)} linhas, ${A.fmtDateTime(u.at)}` : 'Nenhum arquivo ainda.', late ? 'A atualização desta semana ainda não entrou.' : '');
+    });
+    const url = S.cfg.settings && S.cfg.settings.siteUrl;
+    add(url ? 'ok' : 'warn', 'Link do site nos e-mails', url || 'Ainda não registrado.', url ? '' : 'Abra o modo Developer pelo endereço publicado do site uma vez.');
+    if (H.cells) {
+      const pct = H.cells / 10e6;
+      add(pct < 0.7 ? 'ok' : pct < 0.9 ? 'warn' : 'bad', 'Tamanho da planilha', `${A.nInt(H.cells)} células de 10 milhões (${(pct * 100).toFixed(1)}%)`, pct >= 0.7 ? 'Exclua reports antigos do histórico que não forem mais necessários.' : '');
+    }
+    return out;
+  }
+  function healthDot() {
+    if (!HEALTH) return '';
+    const c = healthChecks(), worst = c.some(x => x.st === 'bad') ? 'bad' : c.some(x => x.st === 'warn') ? 'warn' : 'ok';
+    return worst === 'ok' ? '' : `<span class="hl-dot ${worst}" aria-label="${worst === 'bad' ? 'Precisa de atenção' : 'Aviso'}"></span>`;
+  }
+  function edHealth() {
+    const head = admHead('Saúde do sistema', 'Tudo o que faz a ferramenta funcionar, conferido agora.', '<button class="btn ghost sm" data-act="health-reload">Verificar de novo</button>');
+    if (A.A.isLocal) return `<div class="ed adm">${head}<p class="hint">Funciona quando a URL do Apps Script está configurada.</p></div>`;
+    if (!HEALTH) { loadHealth(); return `<div class="ed adm">${head}<div class="state small"><div class="spin"></div><p>Conferindo…</p></div></div>`; }
+    const checks = healthChecks();
+    const bad = checks.filter(x => x.st === 'bad').length, warn = checks.filter(x => x.st === 'warn').length;
+    const sum = bad ? `${bad} ${bad === 1 ? 'item precisa' : 'itens precisam'} de atenção` : warn ? `Tudo funcionando, com ${warn} aviso${warn === 1 ? '' : 's'}` : 'Tudo funcionando';
+    const H = HEALTH;
+    const stats = H.error ? '' : `<div class="hl-stats">
+        <div><span>Reports no histórico</span><b>${H.archives === null ? '–' : A.nInt(H.archives)}</b></div>
+        <div><span>Registros de atividade</span><b>${H.activity === null ? '–' : A.nInt(H.activity)}</b></div>
+        <div><span>Logins ativos</span><b>${H.sessions === null ? '–' : A.nInt(H.sessions)}</b></div>
+        <div><span>Versão da configuração</span><b>${H.configVersion === null ? '–' : A.nInt(H.configVersion)}</b></div></div>`;
+    const sheets = H.sheets ? `<details class="hl-sheets"><summary>Abas da planilha (${H.sheets.length})</summary><table class="grid mini"><thead><tr><th>Aba</th><th class="num">Linhas usadas</th><th class="num">Células</th></tr></thead><tbody>${H.sheets.slice().sort((a, b) => b.maxRows * b.cols - a.maxRows * a.cols).map(x => `<tr><td>${esc(x.name)}</td><td class="num">${A.nInt(x.rows)}</td><td class="num">${A.nInt(x.maxRows * x.cols)}</td></tr>`).join('')}</tbody></table></details>` : '';
+    return `<div class="ed adm">${head}
+      <div class="hl-sum ${bad ? 'bad' : warn ? 'warn' : 'ok'}"><span class="hl-dot ${bad ? 'bad' : warn ? 'warn' : 'ok'}"></span><b>${esc(sum)}</b><span class="hint">Conferido às ${esc(new Date().toLocaleTimeString(A.locale(), { hour: '2-digit', minute: '2-digit' }))}</span></div>
+      <ul class="hl-list">${checks.map(c => `<li class="${c.st}"><span class="hl-dot ${c.st}" aria-hidden="true"></span><div><b>${esc(c.title)}</b><span>${esc(c.detail)}</span>${c.fix ? `<em>${esc(c.fix)}</em>` : ''}</div></li>`).join('')}</ul>
+      ${stats}${sheets}
+    </div>`;
+  }
+
   // ================= navegação e prévia =================
   function nav(t) {
     if (navMin()) {
@@ -942,10 +1107,8 @@
       <div class="nav-sec"><h3>Listas de consulta</h3>
         ${Object.keys(S.cfg.lists || {}).map(id => { const L = S.cfg.lists[id]; return `<button class="nl${on('list', id)}" data-act="ed" data-kind="list" data-id="${esc(id)}"><span class="nl-t">${esc(L.name || id)}</span><span class="nl-m">${A.nInt((L.rows || []).length)} linhas, usada nos dois trackers</span></button>`; }).join('')}
       </div>
-      <div class="nav-sec"><h3>Acesso</h3>
-        <button class="nl${on('access')}" data-act="ed" data-kind="access"><span class="nl-t">Quem tem acesso</span><span class="nl-m">quem pode entrar e ver os dados</span></button>
-        <button class="nl${on('activity')}" data-act="ed" data-kind="activity"><span class="nl-t">Atividade</span><span class="nl-m">quem fez o quê, e quando</span></button></div>
-      <div class="nav-sec"><button class="nl${on('settings')}" data-act="ed" data-kind="settings"><span class="nl-t">Ajustes e cópia de segurança</span></button></div>`;
+      <div class="nav-sec nav-adm"><h3>Administração</h3>
+        ${ADM.map(([k, l, m]) => `<button class="nl${on(k)}" data-act="ed" data-kind="${k}"><span class="nl-t">${esc(l)}${k === 'health' ? healthDot() : ''}</span><span class="nl-m">${esc(m)}</span></button>`).join('')}</div>`;
   }
 
   function rawPreview(t, source, focus) {
@@ -963,8 +1126,7 @@
   function previewHtml(t) {
     const k = S.edit.kind;
     if (k === 'list') return listPreview(S.edit.id);
-    if (k === 'access') return accessPreview();
-    if (k === 'activity') return '';
+    if (isAdm(k)) return '';
     if (k === 'supp') { const f = objFor('supp', t); return f ? `<div class="pv-head"><h3>Dados com os valores trazidos</h3><span>${esc(f.source)}</span></div>${rawPreview(t, f.source, A.suppKey(f, (f.bring || [])[0] || ''))}` : ''; }
     if (k === 'view') {
       const v = curView(t);
@@ -985,6 +1147,7 @@
     // o endereço do site vai para a configuração, para os e-mails automáticos (lembretes) terem o link
     const here = location.origin + location.pathname;
     if (/^https?:/.test(location.href) && !A.A.isLocal && S.cfg.settings && S.cfg.settings.siteUrl !== here) { S.cfg.settings.siteUrl = here; A.dirty(); }
+    if (S.edit.kind === 'settings') S.edit = { kind: 'report', id: null };
     if (S.edit.kind === 'view' && !curView(t)) S.edit.id = t.views[0] ? t.views[0].id : null;
     if (S.edit.kind === 'view' && !S.edit.id) S.edit.kind = 'file';
     if (['calc', 'manual', 'supp', 'list'].includes(S.edit.kind) && !objFor(S.edit.kind, t)) S.edit = { kind: 'file', id: null };
@@ -995,7 +1158,7 @@
     main.innerHTML = `
       <div class="page dev-page">
         ${A.trackerHead(t)}
-        <div class="dev${S.edit.kind === 'list' || S.edit.kind === 'activity' ? ' wide-ed' : ''}${navMin() ? ' nav-min' : ''}">
+        <div class="dev${S.edit.kind === 'list' ? ' wide-ed' : ''}${isAdm(S.edit.kind) ? ' adm-on' : ''}${navMin() ? ' nav-min' : ''}">
           <aside class="dev-nav" id="dev-nav">${nav(t)}</aside>
           <section class="dev-ed" id="dev-ed">${editorHtml(t)}</section>
           <section class="dev-pv" id="dev-pv">${previewHtml(t)}</section>
@@ -1003,13 +1166,19 @@
       </div>`;
     if (sameTarget) $('#dev-ed').scrollTop = prevScroll;
     paintPreviewData(t);
+    if (S.edit.kind === 'backup') bkWire();
+    if (!HEALTH && !A.A.isLocal) setTimeout(() => loadHealth(), 1500);
   }
   function editorHtml(t) {
     const k = S.edit.kind;
     if (k === 'view') return edView(t, curView(t));
     if (k === 'calc') return edCalc(t, objFor('calc', t));
     if (k === 'manual') return edManual(t, objFor('manual', t));
-    if (k === 'settings') return edSettings(t);
+    if (k === 'report' || k === 'settings') return edReport(t);
+    if (k === 'mail') return edMail(t);
+    if (k === 'health') return edHealth();
+    if (k === 'backup') return edBackup();
+    if (k === 'prefs') return edPrefs();
     if (k === 'supp') return edSupp(t, objFor('supp', t));
     if (k === 'list') return edList(S.edit.id);
     if (k === 'access') return edAccess();
@@ -1020,6 +1189,7 @@
   function rerenderEditor(t) {
     const ed = $('#dev-ed'); if (!ed) return render(t);
     const st = ed.scrollTop; ed.innerHTML = editorHtml(t); ed.scrollTop = st;
+    if (S.edit.kind === 'backup') bkWire();
   }
   function rerenderNav(t) { const n = $('#dev-nav'); if (n) n.innerHTML = nav(t); }
   function navMin() { if (S.ui.navMin === undefined) S.ui.navMin = A.A.LS.get('razao.navmin') === '1'; return S.ui.navMin; }
@@ -1149,7 +1319,21 @@
     const box = el.closest('[data-obj]');
     const obj = box ? objFor(box.dataset.obj, t) : null;
     switch (act) {
-      case 'ed': S.edit = { kind: el.dataset.kind, id: el.dataset.id || null }; if (S.edit.kind === 'access') ACC = null; if (S.edit.kind === 'activity') ACT = null; if (S.edit.kind === 'settings') REM = null; render(t); break;
+      case 'ed': S.edit = { kind: el.dataset.kind, id: el.dataset.id || null }; if (S.edit.kind === 'access') ACC = null; if (S.edit.kind === 'activity') ACT = null; if (S.edit.kind === 'mail') REM = null; if (S.edit.kind === 'health') HEALTH = null; render(t); break;
+      case 'health-reload': HEALTH = null; render(t); break;
+      case 'bk-down': bkFile(); break;
+      case 'bk-cancel': BK = null; rerenderEditor(t); break;
+      case 'bk-apply': {
+        if (!BK) return;
+        if (!(await A.confirmDlg('Substituir toda a configuração atual pela desta cópia? Você pode baixar uma cópia da configuração atual antes, por segurança.', 'Restaurar cópia', true))) return;
+        const c = BK; BK = null; applyConfig(c); A.toast('Configuração restaurada.'); break;
+      }
+      case 'ntf-open-t': {
+        const id = el.dataset.t;
+        if (id !== A.S.tid) { A.S.tid = id; A.A.LS.set('razao.tracker', id); history.replaceState(null, '', '#' + id); A.render(); }
+        if (window.Notify) window.Notify.click('ntf-open', el);
+        break;
+      }
       case 'act-reload': ACT = null; render(t); break;
       case 'act-kind': S.ui.actKind = el.dataset.k; rerenderEditor(t); break;
       case 'rem-setup': {
@@ -1159,7 +1343,7 @@
       }
       case 'rem-test': {
         el.disabled = true; el.textContent = 'Enviando…';
-        try { if (A.saveNow) await A.saveNow(); const r = await A.A.reminderTest(t.id); A.toast('Lembrete de teste enviado para ' + (r.to || []).join(', ') + '.'); } catch (e) { A.toast('Não consegui enviar: ' + e.message, true); }
+        try { if (A.saveNow) await A.saveNow(); const r = await A.A.reminderTest(el.dataset.t || t.id); A.toast('Lembrete de teste enviado para ' + (r.to || []).join(', ') + '.'); } catch (e) { A.toast('Não consegui enviar: ' + e.message, true); }
         el.disabled = false; el.textContent = 'Mandar um lembrete de teste agora'; break;
       }
       case 'undo': undo(); break;

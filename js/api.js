@@ -144,6 +144,7 @@
     async activity(limit) { if (this.isLocal) return { items: [] }; return call('POST', { action: 'activity', key: this.devKey, limit }); },
     async reminderStatus() { if (this.isLocal) return { local: true }; return call('POST', { action: 'reminderStatus', key: this.devKey }); },
     async reminderSetup() { return call('POST', { action: 'reminderSetup', key: this.devKey }); },
+    async health() { if (this.isLocal) return { local: true }; return call('POST', { action: 'health', key: this.devKey }); },
     async reminderTest(tracker) { return call('POST', { action: 'reminderTest', key: this.devKey, tracker }); },
     async saveAccess(emails) { return call('POST', { action: 'saveAccess', key: this.devKey, emails }); },
     async revokeEmail(email) { return call('POST', { action: 'revokeEmail', key: this.devKey, email }); },
