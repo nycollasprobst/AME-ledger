@@ -374,10 +374,6 @@
       const byRef = new Map(); er.forEach(r => { const k = String(r.Reference || ''); const o = byRef.get(k) || { r, amt: 0 }; o.amt += amtCol ? (r[amtCol] || 0) : 0; byRef.set(k, o); });
       tk = `<section class="cc-sec"><h3>EBs on HOLD</h3>${byRef.size ? `<table class="grid cc-tbl"><thead><tr><th>Reference</th>${has('Aging') ? '<th class="num">Aging</th>' : ''}${amtCol ? '<th class="num">Total</th>' : ''}<th>Comments</th></tr></thead><tbody>${[...byRef.values()].map(({ r, amt }) => `<tr><td>${esc(r.Reference)}</td>${has('Aging') ? `<td class="num">${esc(A.fv(r.Aging, 'int', 'number'))}</td>` : ''}${amtCol ? `<td class="num">${esc(A.fv(amt, amtFmt, 'number'))}</td>` : ''}<td class="txt">${esc(r['m:obs'] || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="cc-none">No tickets on hold for this customer.</p>'}</section>`;
     }
-    const items = rows.slice().sort((p, q) => Math.abs(q[c.amount] || 0) - Math.abs(p[c.amount] || 0));
-    const meta = A.metaMap(t, v.source), typeOf = k => (meta.get(k) || {}).type || 'text';
-    const pv = t.views.find(x => x.type === 'pivot' && (x.pivot.detail || []).length);
-    const icols = (pv ? pv.pivot.detail : [c.aging, c.amount]).filter(k => meta.has(k) && k !== c.customerName && !/type/i.test(k)).slice(0, 4);
     let pane = $('#cc-pane');
     if (!pane) { pane = document.createElement('aside'); pane.id = 'cc-pane'; pane.className = 'cc-pane'; pane.setAttribute('role', 'dialog'); pane.setAttribute('aria-label', 'Customer'); document.body.appendChild(pane); }
     pane.dataset.k = key;
@@ -387,7 +383,7 @@
       <section class="cc-sec"><h3>By aging</h3>${ages.length ? ages.map(r => `<div class="cc-ag"><span>${esc(r.a)}</span><span class="cc-agb"><i style="width:${(Math.abs(r.x) / maxAg * 100).toFixed(1)}%;background:${r.x < 0 ? 'var(--red)' : ageFill(order, r.a)}"></i></span><b class="${r.x < 0 ? 'neg' : ''}">${esc(money(r.x, fmt))}</b></div>`).join('') : '<p class="cc-none">No open balance.</p>'}</section>
       <section class="cc-sec"><h3>Over time</h3>${spark || '<p class="cc-none">The trend appears as more reports are saved in the history.</p>'}${prev ? `<p class="cc-chg ${dcls(g.total - prev.v)}">${arrow(g.total - prev.v)} ${esc(money(Math.abs(g.total - prev.v), fmt))} since ${esc(dShort(prev.at))}</p>` : ''}</section>
       ${tk}
-      <section class="cc-sec"><h3>Largest open items</h3>${items.length ? `<div class="cc-scroll"><table class="grid cc-tbl"><thead><tr>${icols.map(k => `<th class="${typeOf(k) === 'number' || typeOf(k) === 'date' ? 'num' : ''}">${esc(A.labelOf(meta, k))}</th>`).join('')}</tr></thead><tbody>${items.slice(0, 12).map(r => `<tr>${icols.map(k => { const ty = typeOf(k), x = r[k]; return `<td class="${ty === 'number' || ty === 'date' ? 'num' : ''}${typeof x === 'number' && x < 0 ? ' neg' : ''}">${esc(k === c.amount ? money(x, fmt) : A.fv(x, 'auto', ty))}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>${items.length > 12 ? `<p class="cc-none">${items.length - 12} more item${items.length - 12 === 1 ? '' : 's'}. All of them are in the Excel download of the table.</p>` : ''}` : '<p class="cc-none">No open items.</p>'}</section>`;
+`;
     pane.classList.add('open');
     document.body.classList.add('cc-open');
     pane.querySelector('.x').focus({ preventScroll: true });
