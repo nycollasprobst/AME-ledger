@@ -31,10 +31,10 @@
   }
 
   // ---------- data do arquivo ----------
-  /** Data do report pelo nome do arquivo ("Daily Global AR as on 07-10-2026"). order: 'mdy' (EUA, padrão) ou 'dmy'. */
+  /** Data do report pelo nome do arquivo ("Daily Global AR as on 07-10-2026"). order: 'dmy' (Brasil, padrão) ou 'mdy' (EUA). */
   function fileDate(file, order) {
     const name = file.name || '';
-    const us = order !== 'dmy';
+    const us = order === 'mdy';
     let m = name.match(/(\d{4})[-_.](\d{1,2})[-_.](\d{1,2})/);
     if (m) { const d = new Date(+m[1], +m[2] - 1, +m[3]); if (!isNaN(d)) return { date: d, how: 'name' }; }
     m = name.match(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/);
@@ -140,7 +140,10 @@
       if (cur && d < dayOnly(cur)) {
         older = true;
         items.push({ level: 'bad', text: `O arquivo é de ${fmtLongD(d)} (${how}), mais antigo que o arquivo atual, de ${fmtLongD(cur)}. Já deixei marcada a opção de guardar só no histórico, com essa data; confira e envie, ou desmarque se for para atualizar o tracker.` });
-      } else if (days >= 2) items.push({ level: 'warn', text: `O arquivo é de ${fmtLongD(d)}, de ${days} dias atrás (${how}). Confira se é o report mais recente; se for de uma semana anterior, marque a opção abaixo (a data já vem preenchida).` });
+      } else if (days >= 2) {
+        older = true;
+        items.push({ level: 'warn', text: `O arquivo é de ${fmtLongD(d)}, de ${days} dias atrás (${how}). Já deixei marcada a opção de guardar só no histórico, com essa data; se este for o report mais recente, desmarque para atualizar o tracker.` });
+      }
     }
     // mesmo arquivo de novo
     if (live && live.meta && live.meta.fileName === file.name) {

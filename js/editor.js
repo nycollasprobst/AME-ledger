@@ -908,7 +908,7 @@
         ${card('Atualização',
           fld('Dia de atualização', sel('updateDay', t.updateDay === undefined ? '' : t.updateDay, [['', 'Sem dia fixo']].concat(DAY_PT.map((d, i) => [i, d])), { type: 'day' })) +
           fld('Texto da frequência (em inglês)', inp('cadence', t.cadence, { nav: 1, ph: 'Every Monday' }), 'Preenchido sozinho quando você muda o dia; dá para ajustar.') +
-          fld('Data no nome do arquivo', sel('fileDateOrder', t.fileDateOrder || 'mdy', [['mdy', 'Mês-dia-ano, como nos EUA (07-10-2026 = 10 de julho)'], ['dmy', 'Dia-mês-ano (07-10-2026 = 7 de outubro)']]), 'Usada para saber se o arquivo é do dia ou antigo, e para sugerir a data ao guardar no histórico.'),
+          fld('Data no nome do arquivo', sel('fileDateOrder', t.fileDateOrder || 'dmy', [['dmy', 'Dia-mês-ano, como no Brasil (07-10-2026 = 7 de outubro)'], ['mdy', 'Mês-dia-ano, como nos EUA (07-10-2026 = 10 de julho)']]), 'Usada para saber se o arquivo é do dia ou antigo, e para sugerir a data ao guardar no histórico.'),
           'Nesse dia, até o arquivo novo entrar, os leitores veem o aviso de atualização pendente e a bolinha vermelha na aba.')}
       </div>
     </div>`;
