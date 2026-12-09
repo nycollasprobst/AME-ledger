@@ -558,8 +558,8 @@
   function themeBtn() {
     const dark = document.documentElement.dataset.theme === 'dark';
     return `<div class="theme" role="group" aria-label="Theme">
-      <button data-act="theme" data-th="light" class="${dark ? '' : 'on'}" aria-pressed="${!dark}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg><span>Light</span></button>
-      <button data-act="theme" data-th="dark" class="${dark ? 'on' : ''}" aria-pressed="${dark}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1z"/></svg><span>Dark</span></button>
+      <button data-act="theme" data-th="light" title="Light theme" class="${dark ? '' : 'on'}" aria-pressed="${!dark}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg><span>Light</span></button>
+      <button data-act="theme" data-th="dark" title="Dark theme" class="${dark ? 'on' : ''}" aria-pressed="${dark}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1z"/></svg><span>Dark</span></button>
     </div>`;
   }
   function renderShell() {
@@ -600,7 +600,24 @@
     if (!seen) { A.LS.set(seenKey(x.id), m.uploadedAt); return null; } // primeira visita: nada a avisar
     return new Date(m.uploadedAt) > new Date(seen) ? { cls: 'new', label: 'Updated since your last visit' } : null;
   }
+  /** Ícone e título da aba do navegador: logo, nome do report aberto e ponto vermelho se houver atualização pendente. */
+  let favLast = '';
+  function paintFavicon() {
+    const t = S.ready && S.tid ? T(S.tid) : null;
+    const due = S.ready && trackers().some(x => updatePending(x));
+    const title = (due ? '\u25CF ' : '') + (t ? t.name + ' \u00B7 ' : '') + 'AME Ledger';
+    if (document.title !== title) document.title = title;
+    if (favLast === String(due)) return;
+    favLast = String(due);
+    const dot = due ? '<circle cx="25.5" cy="6.5" r="6" fill="#d81e13" stroke="#fff" stroke-width="2"/>' : '';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#000"/><circle cx="16" cy="16" r="12.5" fill="#fff"/><path d="M16 16V5a11 11 0 0 1 11 11z" fill="#fff"/><path d="M16 16h11a11 11 0 0 1-11 11z" fill="#000"/><path d="M16 16V27A11 11 0 0 1 5 16z" fill="#fff"/><path d="M16 16H5A11 11 0 0 1 16 5z" fill="#d81e13"/>${dot}</svg>`;
+    let ln = document.querySelector('link[rel=icon]');
+    if (!ln) { ln = document.createElement('link'); ln.rel = 'icon'; document.head.appendChild(ln); }
+    ln.type = 'image/svg+xml';
+    ln.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
   function renderTabs() {
+    paintFavicon();
     const el = $('#trk'); if (!el) return;
     const cur = trackers().find(x => x.id === S.tid);
     if (cur && !S.snap[cur.id]) markSeen(cur);
@@ -708,6 +725,35 @@
       ${listNotice(t)}`;
   }
 
+  /** Esqueleto de carregamento: blocos no formato dos cartões e da tabela enquanto os dados chegam. */
+  function skeleton() {
+    const W = [10, 13, 15, 11, 11, 11, 11, 11];
+    const row = i => `<div class="sk-row">${W.map((w, j) => `<span class="sk" style="width:${j === 2 ? w - (i * 5) % 7 : w - 3}%"></span>`).join('')}</div>`;
+    return `<div class="vb sk-wrap" aria-busy="true" aria-label="Loading data">
+      <span class="sk sk-desc"></span>
+      <div class="sk-kpis"><div class="sk-main"><span class="sk sk-l"></span><span class="sk sk-big"></span></div>
+        <div class="sk-strips">${[0, 1].map(() => '<div class="sk-s"><span class="sk" style="width:22%"></span><span class="sk sk-num"></span></div>').join('')}</div></div>
+      <div class="sk-bar"><span class="sk" style="width:104px"></span><span class="sk" style="width:84px"></span><span class="sk" style="width:180px"></span><i></i><span class="sk" style="width:100px"></span><span class="sk" style="width:110px"></span><span class="sk" style="width:110px"></span></div>
+      <div class="sk-table"><div class="sk-row sk-head">${W.map(w => `<span class="sk" style="width:${w - 4}%"></span>`).join('')}</div>${Array.from({ length: 8 }, (_, i) => row(i)).join('')}</div>
+    </div>`;
+  }
+
+  /** Rodapé discreto: de onde vêm os números mostrados na página. */
+  function pageFoot(t) {
+    const d = S.data[t.id];
+    const m = d && d.meta;
+    const bits = [];
+    if (m) {
+      bits.push(`Source <b>${esc(m.fileName || t.name)}</b>`);
+      if (m.fileDate) bits.push(`file dated ${esc(new Date(m.fileDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }))}`);
+      if (m.uploadedAt) bits.push(`uploaded ${m.by ? 'by ' + esc(m.by) + ' ' : ''}on ${esc(new Date(m.uploadedAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }))}`);
+    }
+    const vm = /^(\d{4})\.(\d\d)\.(\d\d)-(\d\d)(\d\d)$/.exec(window.APP_VERSION || '');
+    const vd = vm ? new Date(+vm[1], vm[2] - 1, +vm[3], +vm[4], +vm[5]) : null;
+    const ver = `<span class="pf-v"${window.APP_VERSION ? ` title="Site version ${esc(window.APP_VERSION)}"` : ''}>AME Ledger${vd ? ', site updated ' + esc(vd.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : ''}</span>`;
+    return `<footer class="pfoot">${bits.length ? `<span class="pf-src">${bits.join(', ')}</span>` : '<span></span>'}${ver}</footer>`;
+  }
+
   function renderViewer(t) {
     if (window.Hist && S.page[t.id] === 'history' && !S.snap[t.id]) return window.Hist.render(t);
     const views = t.views.filter(v => v.published);
@@ -716,7 +762,7 @@
     const d = S.data[t.id];
     let body;
     if (!views.length) body = `<div class="state"><h2>No published tables</h2><p>${S.devOk ? 'Build the first one in Developer mode.' : 'The tables for this tracker are still being set up.'}</p>${S.devOk ? '<button class="btn primary" data-act="mode" data-m="dev">Open Developer mode</button>' : ''}</div>`;
-    else if (!d) body = `<div class="state"><div class="spin"></div><p>Loading data…</p></div>`;
+    else if (!d) body = A.LS.get('razao.skel') === '1' ? skeleton() : `<div class="state"><div class="spin"></div><p>Loading data…</p></div>`;
     else if (!(d.sources || []).length) body = `<div class="state"><h2>No data yet</h2><p>${S.devOk ? 'Upload the raw ' + esc(t.name) + ' file in Developer mode to fill the tables.' : 'This week\'s file has not been uploaded yet.'}</p>${S.devOk ? '<button class="btn primary" data-act="mode" data-m="dev">Open Developer mode</button>' : ''}</div>`;
     else body = viewShell(t, v, false);
     $('#main').innerHTML = `
@@ -724,6 +770,7 @@
         ${trackerHead(t)}
         ${views.length > 1 ? `<nav class="vtabs" aria-label="Tabelas">${views.map(x => `<button class="${x.id === (v && v.id) ? 'on' : ''}" data-act="view-tab" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</nav>` : ''}
         ${body}
+        ${pageFoot(t)}
       </div>`;
     if (v && d && (d.sources || []).length) fillView(t, v);
   }
@@ -808,15 +855,47 @@
     const kp = (v.kpis || []).filter(k => k.agg);
     root.querySelector('.vb-kpis').innerHTML = kp.length ? kpiBand(kp, rows, typeOf, meta, ref, v) : '';
     root.querySelector('.vb-kpis').hidden = !kp.length;
+    if (kp.length) countUp(root.querySelector('.vb-kpis'));
     root.querySelector('.vb-table').innerHTML = v.type === 'pivot' ? pivotTable(t, v, rows, typeOf, meta) : listTable(t, v, rows, typeOf, meta);
   }
 
-  function kpiValue(k, rows, typeOf, ref, pickSel) {
+  function kpiRaw(k, rows, typeOf, ref, pickSel) {
     let rs = rows;
     if (k.filter && E.isActive(k.filter)) rs = E.applyFilters(rows, [k.filter], 'all', typeOf, ref);
     if (k.pick && pickSel) rs = rs.filter(r => pickSel.includes(r[k.pick] == null ? '' : String(r[k.pick])));
-    const val = E.aggregate(rs, k.agg, k.col);
-    return fv(val, k.fmt && k.fmt !== 'auto' ? k.fmt : defFmt(typeOf(k.col), k.agg), 'number');
+    return { val: E.aggregate(rs, k.agg, k.col), fmt: k.fmt && k.fmt !== 'auto' ? k.fmt : defFmt(typeOf(k.col), k.agg) };
+  }
+  function kpiValue(k, rows, typeOf, ref, pickSel) { const r = kpiRaw(k, rows, typeOf, ref, pickSel); return fv(r.val, r.fmt, 'number'); }
+  /** Número do indicador com os dados para a contagem animada (data-cu = valor final, data-cf = formato). */
+  function kpiNum(k, rows, typeOf, ref, pickSel, key) {
+    const r = kpiRaw(k, rows, typeOf, ref, pickSel);
+    const txt = esc(fv(r.val, r.fmt, 'number'));
+    return typeof r.val === 'number' && isFinite(r.val) ? `<strong data-cu="${r.val}" data-cf="${esc(r.fmt)}" data-ck="${esc(key)}">${txt}</strong>` : `<strong>${txt}</strong>`;
+  }
+  /** Conta do valor anterior (ou de zero, na primeira vez) até o novo: 2 s, ou 3,5 s acima de 10 milhões. */
+  const cuLast = new Map();
+  function countUp(root) {
+    const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    (root || document).querySelectorAll('[data-cu]').forEach(el => {
+      const to = Number(el.dataset.cu), fmt = el.dataset.cf, key = el.dataset.ck;
+      const from = cuLast.has(key) ? cuLast.get(key) : 0;
+      cuLast.set(key, to);
+      if (still || from === to || !isFinite(to)) return;
+      const dur = Math.abs(to) > 10e6 ? 3500 : 2000;
+      const dec = /^(num2|eur|usd|brl|pct|usda)$/.test(fmt) || !Number.isInteger(to);
+      const t0 = performance.now();
+      el.classList.add('cu-run');
+      const step = now => {
+        if (!el.isConnected) return;
+        const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 4);
+        let x = from + (to - from) * e;
+        if (!dec) x = Math.round(x);
+        el.textContent = fv(p >= 1 ? to : x, fmt, 'number');
+        if (p < 1) requestAnimationFrame(step); else el.classList.remove('cu-run');
+      };
+      el.textContent = fv(from, fmt, 'number');
+      requestAnimationFrame(step);
+    });
   }
   /** Opções do filtro do indicador, na ordem das colunas da tabela quando ela usa a mesma coluna. */
   function kpiOpts(k, rows, v) {
@@ -846,14 +925,14 @@
           <span class="kpi-l">${esc(first.label || sub(first))}${sel ? `<em class="kpi-note">${esc(kpiPickNote(sel, opts))}</em>` : ''}</span>
           ${canPick ? `<button class="kpi-f${sel ? ' on' : ''}" data-act="kpi-f" aria-expanded="false" aria-label="Filter by ${esc(pickLabel)}" title="Filter by ${esc(pickLabel)}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 2h10L7.2 6.6V10L4.8 11V6.6z"/></svg></button>` : ''}
         </div>
-        <strong>${esc(kpiValue(first, rows, typeOf, ref, sel))}</strong>
+        ${kpiNum(first, rows, typeOf, ref, sel, (v ? v.id : '') + ':0')}
         ${canPick ? `<div class="kpi-pop" role="dialog" aria-label="Filter by ${esc(pickLabel)}" hidden>
           <span class="kpi-pop-h">${esc(pickLabel)}</span>
           <label class="kp-all"><input type="checkbox" data-act="kpi-all" ${!sel ? 'checked' : ''}><span>All</span></label>
           ${opts.map(x => `<label><input type="checkbox" data-act="kpi-pick" value="${esc(x)}" ${!sel || sel.includes(x) ? 'checked' : ''}><span>${esc(x || E.EMPTY_LABEL)}</span></label>`).join('')}
         </div>` : ''}
       </div>
-      ${rest.length ? `<div class="kpi-strips">${rest.map(k => `<div class="kpi-s"><span>${esc(k.label || sub(k))}</span><strong>${esc(kpiValue(k, rows, typeOf, ref))}</strong></div>`).join('')}</div>` : ''}`;
+      ${rest.length ? `<div class="kpi-strips">${rest.map((k, i) => `<div class="kpi-s"><span>${esc(k.label || sub(k))}</span>${kpiNum(k, rows, typeOf, ref, null, (v ? v.id : '') + ':' + (i + 1))}</div>`).join('')}</div>` : ''}`;
   }
 
   // ---------- tabela de linhas ----------
@@ -1635,6 +1714,7 @@
       const btn = $('#up-go'); btn.disabled = true; btn.textContent = 'Enviando…';
       const prog = $('#up-res .prog'); prog.hidden = false;
       const meta = { fileName: file.name, uploadedAt: new Date().toISOString(), rowCount: pick.reduce((a, s) => a + s.rows.length, 0) };
+      if (A.email) meta.by = A.email;
       if (ck.fileDate) meta.fileDate = ck.fileDate.toISOString();
       try {
         await A.upload(t.id, pick.map(s => ({ source: s.source, columns: s.columns, types: s.types, rows: s.rows })), meta, f => { prog.firstElementChild.style.width = Math.round(f * 100) + '%'; });

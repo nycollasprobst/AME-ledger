@@ -977,3 +977,60 @@ tr.qs-hit td { background: var(--blue-bg) !important; transition: background .4s
   .trk-dot, .sync.conn::before { animation: blink 2.4s ease-in-out infinite !important; }
   .sync.conn { animation: sync-text 2.4s ease-in-out infinite !important; }
 }
+
+/* ---------- contagem dos indicadores ---------- */
+.kpi-main strong, .kpi-s strong { font-variant-numeric: tabular-nums; }
+
+/* ---------- rodapé ---------- */
+.pfoot { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 24px; flex-wrap: wrap; margin-top: 28px; padding: 14px 0 22px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--ink-2); }
+.pfoot b { font-weight: 600; color: var(--ink-2); }
+.pf-v { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---------- dicas ---------- */
+.tip { position: fixed; z-index: 200; max-width: 300px; padding: 6px 10px; border-radius: 6px; background: #1d2226; color: #f3f5f7; font: 500 12px/1.4 var(--f-ui); box-shadow: 0 6px 18px rgb(0 0 0 / .18), 0 0 0 1px rgb(255 255 255 / .14); pointer-events: none; opacity: 0; transform: translateY(-3px); transition: opacity .12s ease, transform .12s ease; }
+.tip.up { transform: translateY(3px); }
+.tip.on { opacity: 1; transform: none; }
+:root[data-theme=dark] .tip { background: #e7ebee; color: #14181b; box-shadow: 0 6px 18px rgb(0 0 0 / .5); }
+
+/* ---------- versão nova ---------- */
+.newver { position: fixed; z-index: 150; left: 50%; bottom: 22px; display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 16px; border-radius: 999px; background: #000; color: #fff; font-size: 13px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); opacity: 0; transform: translate(-50%, 12px); transition: opacity .2s ease, transform .2s ease; }
+.newver.on { opacity: 1; transform: translate(-50%, 0); }
+.nv-dot { width: 8px; height: 8px; border-radius: 50%; background: #7fd49a; animation: blink 1.6s ease-in-out infinite; }
+.nv-go { border: 0; border-radius: 999px; background: #fff; color: #000; font: 600 12.5px/1 var(--f-ui); padding: 7px 14px; cursor: pointer; }
+.nv-go:disabled { opacity: .7; cursor: default; }
+.nv-x { border: 0; background: none; color: #9aa3aa; font-size: 18px; line-height: 1; padding: 2px 6px; cursor: pointer; }
+.nv-x:hover { color: #fff; }
+:root[data-theme=dark] .newver { background: #22272b; border: 1px solid #3a4146; }
+
+/* ---------- esqueleto de carregamento ---------- */
+:root { --sk-a: #e4e8eb; --sk-b: #f3f5f6; --sk-da: #1f2428; --sk-db: #353c42; }
+:root[data-theme=dark] { --sk-a: #262b30; --sk-b: #343a40; }
+.sk-wrap { margin-top: 0; }
+.sk { display: block; flex: none; height: 12px; border-radius: 4px; background: linear-gradient(90deg, var(--sk-a) 0 40%, var(--sk-b) 50%, var(--sk-a) 60% 100%) 0 0 / 300% 100%; animation: sk-shine 1.5s linear infinite; }
+@keyframes sk-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.sk-desc { width: 34%; height: 13px; }
+.sk-kpis { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); border: 1px solid var(--ink); }
+.sk-main { display: grid; align-content: space-between; gap: 18px; min-height: 132px; padding: 18px 22px; background: var(--inv); }
+.sk-main .sk, .sk-head .sk { --sk-a: var(--sk-da); --sk-b: var(--sk-db); }
+.sk-l { width: 34%; }
+.sk-big { width: 64%; height: 38px; border-radius: 6px; }
+.sk-strips { display: grid; }
+.sk-s { display: flex; justify-content: space-between; align-items: center; padding: 10px 18px; border-bottom: 1px solid var(--rule-2); }
+.sk-s:last-child { border-bottom: 0; }
+.sk-num { width: 26%; height: 20px; }
+.sk-bar { display: flex; gap: 8px; align-items: center; }
+.sk-bar i { flex: 1; }
+.sk-bar .sk { height: 34px; border-radius: 4px; }
+.sk-table { border: 1px solid var(--rule); }
+.sk-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--rule-2); }
+.sk-row:last-child { border-bottom: 0; }
+.sk-head { background: #000; padding: 13px 14px; }
+.sk-head .sk { height: 10px; }
+@media (prefers-reduced-motion: reduce) { .sk { animation: sk-shine 3s linear infinite !important; } }
+
+/* Barra do topo em telas mais estreitas: esconde só os rótulos secundários. */
+@media (max-width: 1400px) {
+  .top-r { gap: 10px; }
+  .qs-b kbd { display: none; }
+  .theme button span { display: none; }
+}
