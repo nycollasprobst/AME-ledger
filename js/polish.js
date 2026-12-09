@@ -167,6 +167,8 @@
     const vh = window.innerHeight, list = pend; pend = new Set();
     list.forEach(root => {
       if (!root.isConnected) return;
+      if (root.matches && root.matches('.tbl-wrap')) hx(root);
+      root.querySelectorAll && root.querySelectorAll('.tbl-wrap').forEach(hx);
       if (root.matches && root.matches(VAL_SEL)) arm(root, vh);
       root.querySelectorAll && root.querySelectorAll(VAL_SEL).forEach(el => arm(el, vh));
     });
@@ -175,6 +177,60 @@
     for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1 && !n.classList.contains('tip')) pend.add(n);
     if (pend.size && !flushT) flushT = requestAnimationFrame(flush);
   });
+
+
+  // ================= rolagem lateral das tabelas =================
+  // A tabela cresce até o fim (quem rola é a página) e a barra de rolagem lateral fica em cima, logo acima dos títulos.
+  // O cabeçalho, a barra e a linha de total ficam presos na tela enquanto a tabela estiver visível.
+  const HX_SKIP = '.modal, #cc-pane, .dev-ed, .list-wrap';
+  const sxMem = new Map();
+  function appTop() {
+    const t = document.querySelector('.top');
+    if (!t) return 0;
+    const cs = getComputedStyle(t);
+    return cs.display !== 'none' && cs.position === 'sticky' ? t.offsetHeight : 0;
+  }
+  function inScroller(el) {
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if (o === 'auto' || o === 'scroll') return true; }
+    return false;
+  }
+  function hx(wrap) {
+    if (wrap._hx || wrap.closest(HX_SKIP)) return;
+    const tbl = wrap.querySelector(':scope > table.grid');
+    if (!tbl || tbl.classList.contains('mini')) return;
+    wrap._hx = true;
+    wrap.classList.add('hx');
+    const bar = document.createElement('div');
+    bar.className = 'hx-bar'; bar.setAttribute('aria-hidden', 'true'); bar.innerHTML = '<div></div>';
+    wrap.parentNode.insertBefore(bar, wrap);
+    const vb = wrap.closest('[data-vid]'), key = vb ? vb.dataset.vid : '';
+    let sx = key && sxMem.has(key) ? sxMem.get(key) : 0, raf = 0;
+    const apply = () => { raf = 0; wrap.style.setProperty('--sx', sx + 'px'); wrap.classList.toggle('scx', sx > 2); };
+    const size = () => {
+      if (!wrap.isConnected) return;
+      const over = tbl.offsetWidth - wrap.clientWidth;
+      bar.firstChild.style.width = tbl.offsetWidth + 'px';
+      bar.hidden = over <= 1;
+      sx = over <= 1 ? 0 : Math.min(sx, over);
+      if (!bar.hidden && Math.abs(bar.scrollLeft - sx) > 1) bar.scrollLeft = sx;
+      apply();
+      const top = inScroller(wrap) ? 0 : appTop();
+      bar.style.top = top + 'px';
+      wrap.style.setProperty('--hx-top', (top + (bar.hidden ? 0 : bar.offsetHeight)) + 'px');
+    };
+    bar.addEventListener('scroll', () => { sx = bar.scrollLeft; if (key) sxMem.set(key, sx); if (!raf) raf = requestAnimationFrame(apply); }, { passive: true });
+    // rodinha do mouse na horizontal (ou Shift + rodinha) também move a tabela para os lados
+    wrap.addEventListener('wheel', e => {
+      if (bar.hidden) return;
+      const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.shiftKey ? e.deltaY : 0;
+      if (!dx) return;
+      e.preventDefault(); bar.scrollLeft += dx;
+    }, { passive: false });
+    if (window.ResizeObserver) { const ro = new ResizeObserver(size); ro.observe(wrap); ro.observe(tbl); }
+    wrap.addEventListener('hx-size', size);
+    size();
+  }
+  window.addEventListener('resize', () => document.querySelectorAll('.tbl-wrap.hx').forEach(w => w.dispatchEvent(new Event('hx-size'))));
 
   // ================= versão nova =================
   // version.json é publicado junto com o site; se ficar diferente da versão carregada, oferece recarregar.
@@ -211,7 +267,7 @@
     await Promise.all([...urls].map(u => fetch(u, { cache: 'reload' }).catch(() => {})));
     location.reload();
   }
-  window.Polish = { check, reload, parse };
+  window.Polish = { check, reload, parse, hx };
 
   document.addEventListener('DOMContentLoaded', () => {
     document.body.appendChild(tip);

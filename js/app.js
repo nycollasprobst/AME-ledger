@@ -1017,10 +1017,8 @@
     }
     if (!wrap._fz) {
       wrap._fz = true;
-      wrap.addEventListener('scroll', () => wrap.classList.toggle('scx', wrap.scrollLeft > 2), { passive: true });
       if (window.ResizeObserver) { let w = wrap.clientWidth; new ResizeObserver(() => { if (Math.abs(wrap.clientWidth - w) > 4) { w = wrap.clientWidth; freeze(wrap.parentElement); } }).observe(wrap); }
     }
-    wrap.classList.toggle('scx', wrap.scrollLeft > 2);
   }
 
   function listTable(t, v, rows, typeOf, meta) {

@@ -1050,7 +1050,6 @@ tr.qs-hit td { background: var(--blue-bg) !important; transition: background .4s
 .pres-b svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 body.present .top, body.present .t-meta, body.present .upd, body.present .ntf-box, body.present .pfoot, body.present .tool-btns, body.present .vb-chg { display: none !important; }
 body.present .page { zoom: 1.15; padding-top: 18px; padding-bottom: 80px; }
-body.present .tbl-wrap { max-height: calc(100vh / 1.15 - 300px); }
 .pres-bar { position: fixed; z-index: 120; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 999px; background: #000; color: #fff; font-size: 13px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); opacity: .35; transition: opacity .2s ease; }
 .pres-bar:hover, .pres-bar:focus-within { opacity: 1; }
 .pres-bar > span { padding: 0 8px; white-space: nowrap; }
@@ -1148,3 +1147,18 @@ kbd { font: 600 12px/1 var(--f-ui); }
 .hl-stats b { font: 600 20px/1 var(--f-disp); font-variant-numeric: tabular-nums; }
 .hl-sheets summary { cursor: pointer; font-size: 13px; color: var(--ink-2); padding: 4px 0; }
 .hl-sheets table { margin-top: 8px; max-width: 520px; }
+
+/* ---------- rolagem lateral em cima; a tabela vai até o fim da página ---------- */
+.tbl-wrap.hx { max-height: none; overflow: visible; overflow-x: clip; }
+.tbl-wrap.hx > table.grid { transform: translateX(calc(var(--sx, 0px) * -1)); }
+.tbl-wrap.hx .fz { transform: translateX(var(--sx, 0px)); }
+.tbl-wrap.hx .grid thead th { top: var(--hx-top, 0px); }
+.tbl-wrap.hx .grid thead tr + tr th { top: calc(var(--hx-top, 0px) + 33px); }
+.hx-bar { position: sticky; z-index: 6; height: 14px; overflow-x: auto; overflow-y: hidden; background: var(--panel); border: 1px solid var(--rule); border-bottom: 0; }
+@supports not selector(::-webkit-scrollbar) { .hx-bar { scrollbar-width: thin; scrollbar-color: #8a939b transparent; } }
+.hx-bar[hidden] { display: none; }
+.hx-bar > div { height: 1px; }
+.hx-bar::-webkit-scrollbar { height: 10px; }
+.hx-bar::-webkit-scrollbar-thumb { background: #9aa3aa; border-radius: 6px; border: 2px solid var(--panel); }
+.hx-bar::-webkit-scrollbar-thumb:hover { background: #6d767d; }
+.hx-bar::-webkit-scrollbar-track { background: transparent; }
