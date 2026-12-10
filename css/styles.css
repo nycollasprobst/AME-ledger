@@ -1358,3 +1358,4 @@ body[data-auth=out] .qs-b { display: none; }
 .mode button.has-bad { position: relative; }
 .mode button.has-bad::before { content: ''; position: absolute; top: 4px; left: 4px; width: 8px; height: 8px; border-radius: 50%; background: #ff4d40; box-shadow: 0 0 0 2px #000; animation: blink 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .mode button.has-bad::before { animation: blink 2.4s ease-in-out infinite !important; } }
+.own-l { text-decoration-style: dotted; }

@@ -175,6 +175,7 @@
     const dmap = wantDelta && b && b.data ? deltaMap(t, v, b) : null;
     const cs = ch && b && b.data ? changeSets(t, v, b) : null;
     const m0 = sp.ms[0], fmt = m0 ? sp.mFmt(m0) : 'auto';
+    const ownView = ent ? t.views.find(x => x.type === 'owners') : null;
     const custKey = n => ent ? (n.vals && sp.res.dims.indexOf(ent.customer) >= 0 ? n.vals[sp.res.dims.indexOf(ent.customer)] : firstVal(n.rows, ent.customer)) : null;
     return {
       n: wantDelta ? 2 : 0,
@@ -198,10 +199,16 @@
         let h = esc(x);
         if (ent && linkCols.includes(d) && !n.other) { const k = custKey(n); if (k !== null && k !== undefined) h = `<button class="cust-l" data-act="cust" data-t="${esc(t.id)}" data-k="${esc(k)}">${h}</button>`; }
         if (ebsLink && d === ebsLink && x) h = `<button class="cust-l" data-act="cust" data-t="ar" data-k="${esc(x)}">${h}</button>`;
+        // nome do account owner: abre o cartão da pessoa na aba By account owner
+        if (ownView && d === ent.owner && x && !n.other && v.id !== ownView.id && !(S.virt && S.virt[v.id])) h = `<button class="cust-l own-l" data-act="go-owner" data-t="${esc(t.id)}" data-k="${esc(String(x).trim())}" title="Open ${esc(x)} in By account owner">${h}</button>`;
         if (cs && d === ch && cs.newSet.has(E.refKey(x))) h += ' <span class="badge-new">New</span>';
         return h;
       },
       attr(n, a, html) {
+        if (ownView && a.col === ent.owner && !n.other && v.id !== ownView.id && !(S.virt && S.virt[v.id])) {
+          const x = firstVal(n.rows, a.col);
+          if (x && String(x).trim()) return `<button class="cust-l own-l" data-act="go-owner" data-t="${esc(t.id)}" data-k="${esc(String(x).trim())}" title="Open ${esc(x)} in By account owner">${html}</button>`;
+        }
         if (ebsLink && a.col === ebsLink) { const x = firstVal(n.rows, a.col); if (x) return `<button class="cust-l" data-act="cust" data-t="ar" data-k="${esc(x)}">${html}</button>`; }
         return html;
       },
@@ -409,7 +416,7 @@
     if (!pane) { pane = document.createElement('aside'); pane.id = 'cc-pane'; pane.className = 'cc-pane'; pane.setAttribute('role', 'dialog'); pane.setAttribute('aria-label', 'Customer'); document.body.appendChild(pane); }
     pane.dataset.k = key;
     pane.innerHTML = `
-      <header class="cc-head"><div><span class="cc-kicker">Customer ${esc(key)}</span><h2>${esc(name)}</h2>${owner ? `<p>Account owner: <b>${esc(owner)}</b></p>` : ''}</div><button class="x" data-act="cc-close" aria-label="Close">×</button></header>
+      <header class="cc-head"><div><span class="cc-kicker">Customer ${esc(key)}</span><h2>${esc(name)}</h2>${owner ? `<p>Account owner: ${t.views.some(x => x.type === 'owners') ? `<button class="cust-l own-l" data-act="go-owner" data-t="${esc(t.id)}" data-k="${esc(owner)}"><b>${esc(owner)}</b></button>` : `<b>${esc(owner)}</b>`}</p>` : ''}</div><button class="x" data-act="cc-close" aria-label="Close">×</button></header>
       <div class="cc-tiles"><div><span>Balance</span><b class="${g.total < 0 ? 'neg' : ''}">${esc(money(g.total, fmt))}</b></div><div><span>Over 90 days</span><b>${esc(money(g.over, fmt))}</b></div><div><span>Share of the total</span><b>${esc(pct(tot ? g.total / tot : 0).replace('+', ''))}</b></div></div>
       <section class="cc-sec"><h3>By aging</h3>${ages.length ? ages.map(r => `<div class="cc-ag"><span>${esc(r.a)}</span><span class="cc-agb"><i style="width:${(Math.abs(r.x) / maxAg * 100).toFixed(1)}%;background:${r.x < 0 ? 'var(--red)' : ageFill(order, r.a)}"></i></span><b class="${r.x < 0 ? 'neg' : ''}">${esc(money(r.x, fmt))}</b></div>`).join('') : '<p class="cc-none">No open balance.</p>'}</section>
       <section class="cc-sec"><h3>Over time</h3>${spark || '<p class="cc-none">The trend appears as more reports are saved in the history.</p>'}${prev ? `<p class="cc-chg ${dcls(g.total - prev.v)}">${arrow(g.total - prev.v)} ${esc(money(Math.abs(g.total - prev.v), fmt))} since ${esc(dShort(prev.at))}</p>` : ''}</section>
@@ -439,8 +446,19 @@
   }
 
   // ================= eventos =================
+  /** Vai para a aba By account owner já aberta no cartão desta pessoa. */
+  function goOwner(tid, who) {
+    const t = S.cfg.trackers.find(x => x.id === tid); if (!t) return;
+    const ov = t.views.find(x => x.type === 'owners'); if (!ov) return;
+    closeCard();
+    S.ui.ow = S.ui.ow || {}; S.ui.ow[ov.id] = String(who || '').trim();
+    S.tid = t.id; S.vid[t.id] = ov.id;
+    A.render();
+    const vb = document.querySelector('.vtabs') || document.querySelector('.vb'); if (vb) vb.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
   function click(act, el) {
     if (act === 'cust') { card(el.dataset.t || A.T().id, el.dataset.k); return true; }
+    if (act === 'go-owner') { goOwner(el.dataset.t || A.T().id, el.dataset.k); return true; }
     if (act === 'cc-close') { closeCard(); return true; }
     const t = A.T(), vb = el.closest && el.closest('.vb'), v = t && vb ? t.views.find(x => x.id === vb.dataset.vid) : null;
     if (!v) return false;
